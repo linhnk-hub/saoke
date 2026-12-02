@@ -1,12 +1,17 @@
 export interface SecurityAuthConfig {
   enabled: boolean;
   credentialId?: string; // Base64URL encoded WebAuthn credential rawId
-  pinFallback?: string; // 4-6 digit PIN fallback when in restricted iframe or local file://
+  registeredRpId?: string; // Hostname where the credential was created (e.g. linhnk-hub.github.io)
+  pinHash?: string; // Base64URL PBKDF2-SHA256 digest (no plaintext PIN ever stored)
+  pinSalt?: string; // Base64URL 16-byte cryptographic random salt
+  pinIterations?: number; // KDF iterations (210000)
+  pinFallback?: string; // Legacy field (automatically migrated & wiped)
   registeredDeviceLabel?: string;
   updatedAt?: string;
 }
 
 const STORAGE_KEY_SECURITY = 'saoke_ipcas_security_auth_v1';
+const DEFAULT_PBKDF2_ITERATIONS = 210000;
 
 export function loadSecurityConfig(): SecurityAuthConfig {
   try {
@@ -20,7 +25,9 @@ export function loadSecurityConfig(): SecurityAuthConfig {
 
 export function saveSecurityConfig(config: SecurityAuthConfig): void {
   try {
-    localStorage.setItem(STORAGE_KEY_SECURITY, JSON.stringify(config));
+    const sanitized: SecurityAuthConfig = { ...config };
+    delete sanitized.pinFallback;
+    localStorage.setItem(STORAGE_KEY_SECURITY, JSON.stringify(sanitized));
   } catch {
     // ignore
   }
@@ -46,8 +53,92 @@ function base64UrlToBuffer(base64url: string): ArrayBuffer {
   return outputArray.buffer;
 }
 
+function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  let diff = a.length ^ b.length;
+  const len = Math.min(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+
+export async function hashPinWithSalt(
+  pin: string,
+  existingSaltB64?: string,
+  iterations: number = DEFAULT_PBKDF2_ITERATIONS
+): Promise<{ pinHash: string; pinSalt: string; pinIterations: number }> {
+  const saltBytes = existingSaltB64
+    ? new Uint8Array(base64UrlToBuffer(existingSaltB64))
+    : crypto.getRandomValues(new Uint8Array(16));
+
+  const encoder = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(pin.trim()),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+
+  const derivedBits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: saltBytes,
+      iterations,
+      hash: 'SHA-256'
+    },
+    keyMaterial,
+    256
+  );
+
+  return {
+    pinHash: bufferToBase64Url(derivedBits),
+    pinSalt: bufferToBase64Url(saltBytes.buffer),
+    pinIterations: iterations
+  };
+}
+
+export async function verifyPinHash(
+  pin: string,
+  config: SecurityAuthConfig
+): Promise<boolean> {
+  const cleaned = pin.trim();
+  if (!cleaned || !config.pinHash || !config.pinSalt) {
+    return false;
+  }
+  try {
+    const derived = await hashPinWithSalt(
+      cleaned,
+      config.pinSalt,
+      config.pinIterations || DEFAULT_PBKDF2_ITERATIONS
+    );
+    const expectedBytes = new Uint8Array(base64UrlToBuffer(config.pinHash));
+    const actualBytes = new Uint8Array(base64UrlToBuffer(derived.pinHash));
+    return constantTimeEqual(expectedBytes, actualBytes);
+  } catch {
+    return false;
+  }
+}
+
+export async function migrateLegacySecurityConfig(
+  config: SecurityAuthConfig
+): Promise<SecurityAuthConfig> {
+  if (!config.pinFallback) return config;
+  const legacyPin = config.pinFallback.trim();
+  const next: SecurityAuthConfig = { ...config };
+  delete next.pinFallback;
+  if (legacyPin && !next.pinHash) {
+    const hashed = await hashPinWithSalt(legacyPin);
+    next.pinHash = hashed.pinHash;
+    next.pinSalt = hashed.pinSalt;
+    next.pinIterations = hashed.pinIterations;
+  }
+  saveSecurityConfig(next);
+  return next;
+}
+
 export function detectDeviceAuthLabel(): string {
-  if (typeof navigator === 'undefined') return 'Face ID / Passkey';
+  if (typeof navigator === 'undefined') return 'Bảo mật';
   const ua = navigator.userAgent || '';
   if (/iPhone|iPad|iPod/i.test(ua)) {
     return 'Face ID / Touch ID (iOS)';
@@ -58,7 +149,7 @@ export function detectDeviceAuthLabel(): string {
   if (/Windows/i.test(ua)) {
     return 'Passkey / Windows Hello (PC)';
   }
-  return 'Face ID / Passkey';
+  return 'Bảo mật';
 }
 
 export async function isPlatformAuthenticatorSupported(): Promise<boolean> {
@@ -77,15 +168,23 @@ export async function isPlatformAuthenticatorSupported(): Promise<boolean> {
 }
 
 /**
- * Registers a hardware-bound Passkey / Face ID (iOS) / Windows Hello (PC) credential using WebAuthn.
+ * Registers a discoverable Passkey (residentKey: 'required') bound to the current hostname.
+ * - mode 'platform': Face ID / Touch ID on iOS/Mac or Windows Hello on PC.
+ * - mode 'any': Lets PC browsers show QR code so user can save the Passkey directly in iPhone / iPad Passwords.
  */
-export async function registerPasskeyOrFaceId(): Promise<{
+export async function registerPasskeyOrFaceId(
+  mode: 'platform' | 'any' = 'platform'
+): Promise<{
   success: boolean;
   credentialId?: string;
+  registeredRpId?: string;
   deviceLabel: string;
   error?: string;
 }> {
-  const deviceLabel = detectDeviceAuthLabel();
+  const deviceLabel =
+    mode === 'any' ? 'Passkey đa thiết bị (iPhone / iPad / QR)' : detectDeviceAuthLabel();
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+
   try {
     if (!window.PublicKeyCredential || !navigator.credentials) {
       return {
@@ -101,28 +200,39 @@ export async function registerPasskeyOrFaceId(): Promise<{
     const userId = new Uint8Array(16);
     crypto.getRandomValues(userId);
 
+    const authenticatorSelection: AuthenticatorSelectionCriteria =
+      mode === 'platform'
+        ? {
+            authenticatorAttachment: 'platform',
+            userVerification: 'required',
+            residentKey: 'required',
+            requireResidentKey: true
+          }
+        : {
+            // Omit authenticatorAttachment so PC Windows/Chrome offers QR code to save Passkey on iPhone/iPad
+            userVerification: 'required',
+            residentKey: 'required',
+            requireResidentKey: true
+          };
+
     const createOptions: CredentialCreationOptions = {
       publicKey: {
         challenge,
         rp: {
           name: 'SAO KÊ',
-          id: window.location.hostname || undefined
+          id: hostname || undefined
         },
         user: {
           id: userId,
-          name: 'saoke-owner',
-          displayName: 'Chủ sổ sao kê'
+          name: `saoke-${hostname || 'local'}`,
+          displayName: `SAO KÊ (${hostname || 'Tài khoản'})`
         },
         pubKeyCredParams: [
           { type: 'public-key', alg: -7 }, // ES256
           { type: 'public-key', alg: -257 } // RS256
         ],
-        authenticatorSelection: {
-          authenticatorAttachment: 'platform',
-          userVerification: 'required',
-          residentKey: 'preferred'
-        },
-        timeout: 60000,
+        authenticatorSelection,
+        timeout: 90000,
         attestation: 'none'
       }
     };
@@ -132,13 +242,14 @@ export async function registerPasskeyOrFaceId(): Promise<{
       return {
         success: false,
         deviceLabel,
-        error: 'Đã hủy thiết lập Face ID / Passkey.'
+        error: 'Đã hủy thiết lập bảo mật.'
       };
     }
 
     return {
       success: true,
       credentialId: bufferToBase64Url(credential.rawId),
+      registeredRpId: hostname || undefined,
       deviceLabel
     };
   } catch (err) {
@@ -152,12 +263,17 @@ export async function registerPasskeyOrFaceId(): Promise<{
 }
 
 /**
- * Verifies an existing Passkey / Face ID (iOS) / Windows Hello (PC) credential using WebAuthn.
+ * Verifies a Passkey / Face ID (iOS) / Windows Hello (PC) or cross-device iPhone Passkey.
+ * Uses discoverable credentials when credentialId was not registered on this exact browser/domain.
  */
-export async function verifyPasskeyOrFaceId(credentialId?: string): Promise<{
+export async function verifyPasskeyOrFaceId(
+  credentialId?: string,
+  registeredRpId?: string
+): Promise<{
   success: boolean;
   error?: string;
 }> {
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
   try {
     if (!window.PublicKeyCredential || !navigator.credentials) {
       return {
@@ -169,7 +285,12 @@ export async function verifyPasskeyOrFaceId(credentialId?: string): Promise<{
     const challenge = new Uint8Array(32);
     crypto.getRandomValues(challenge);
 
-    const allowCredentials: PublicKeyCredentialDescriptor[] = credentialId
+    // Only restrict to credentialId if it was created on this same hostname;
+    // otherwise allow discoverable Passkeys (e.g., saved in iCloud Passwords from iPhone)
+    const sameOriginCred =
+      credentialId && (!registeredRpId || registeredRpId === hostname);
+
+    const allowCredentials: PublicKeyCredentialDescriptor[] = sameOriginCred
       ? [
           {
             type: 'public-key',
@@ -182,10 +303,10 @@ export async function verifyPasskeyOrFaceId(credentialId?: string): Promise<{
     const getOptions: CredentialRequestOptions = {
       publicKey: {
         challenge,
-        rpId: window.location.hostname || undefined,
+        rpId: hostname || undefined,
         allowCredentials: allowCredentials.length > 0 ? allowCredentials : undefined,
         userVerification: 'required',
-        timeout: 60000
+        timeout: 90000
       }
     };
 
@@ -193,16 +314,20 @@ export async function verifyPasskeyOrFaceId(credentialId?: string): Promise<{
     if (!assertion) {
       return {
         success: false,
-        error: 'Xác thực Face ID / Passkey không thành công.'
+        error: 'Xác thực bảo mật không thành công.'
       };
     }
 
     return { success: true };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Xác thực bị từ chối';
+    const rawMsg = err instanceof Error ? err.message : '';
+    const isMissingOrCancelled =
+      /not allowed|timed out|no credentials|cancelled|canceled/i.test(rawMsg);
     return {
       success: false,
-      error: msg
+      error: isMissingOrCancelled
+        ? `Chưa tìm thấy Passkey đã lưu cho "${hostname || 'trang này'}" trên thiết bị bạn vừa chọn (hoặc thao tác đã bị hủy). Hãy mở khóa bằng mã PIN dự phòng, rồi vào mục Bảo mật để bấm "Đăng ký Passkey bằng iPhone / iPad (quét QR)" hoặc đăng ký trực tiếp trên iPhone trước khi dùng tính năng mở khóa chéo.`
+        : rawMsg || 'Xác thực bị từ chối.'
     };
   }
 }

@@ -212,20 +212,29 @@
       transform: scaleX(1);
     }
 
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .dropdown-wrap {
+      position: relative;
+    }
     .header-cta {
       background: var(--gold-bright);
       color: #0F172A;
       border: none;
       border-radius: 10px;
-      padding: 8px 15px;
+      padding: 8px 13px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
-      min-height: 40px;
+      min-height: 38px;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
       transition: background-color 0.2s ease, transform 0.2s var(--ease-out), box-shadow 0.2s ease;
     }
@@ -236,6 +245,59 @@
     }
     .header-cta:active {
       transform: translateY(0) scale(0.98);
+    }
+    .header-icon-btn {
+      background: rgba(255, 255, 255, 0.12);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 10px;
+      width: 38px;
+      height: 38px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.2s ease, transform 0.2s ease;
+    }
+    .header-icon-btn:hover {
+      background: rgba(255, 255, 255, 0.22);
+      transform: translateY(-1px);
+    }
+    .dropdown-menu {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 8px);
+      width: 248px;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 6px;
+      box-shadow: 0 18px 38px -8px rgba(15, 23, 42, 0.28);
+      z-index: 60;
+      animation: fadeSlideUp 0.18s var(--ease-out) both;
+    }
+    .dropdown-item {
+      width: 100%;
+      background: transparent;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 11px;
+      text-align: left;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      transition: background-color 0.15s ease;
+    }
+    .dropdown-item:hover {
+      background: var(--card-subtle);
+    }
+    .dropdown-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 4px 6px;
     }
 
     /* MAIN CONTAINER */
@@ -731,7 +793,7 @@
       transform: translateY(-1px);
     }
 
-    /* MOBILE BOTTOM NAVIGATION (5 TABS) */
+    /* MOBILE BOTTOM NAVIGATION (4 TABS) */
     .mobile-bottom-nav {
       position: fixed;
       bottom: 0;
@@ -742,7 +804,7 @@
       -webkit-backdrop-filter: blur(12px);
       border-top: 1px solid var(--border);
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       padding-bottom: env(safe-area-inset-bottom);
       z-index: 45;
       box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.05);
@@ -844,10 +906,10 @@
       <div id="lock-error" class="hidden" style="padding:11px;border-radius:11px;background:var(--crimson-soft);color:var(--crimson);font-size:12px;margin-bottom:14px;text-align:left;"></div>
       <button class="btn btn-primary" style="width:100%;min-height:48px;font-size:14px;" onclick="unlockWithBiometrics()">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M2 12a10 10 0 0 1 18-6"/></svg>
-        <span id="unlock-bio-label">Mở khóa bằng Face ID / Passkey</span>
+        <span id="unlock-bio-label">Mở khóa bảo mật</span>
       </button>
-      <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
-        <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Hoặc nhập mã PIN dự phòng để mở khóa:</div>
+      <div id="lock-pin-section" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
+        <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Hoặc nhập mã PIN cá nhân để mở khóa:</div>
         <div style="display:flex;gap:8px;">
           <input type="password" inputmode="numeric" id="lock-pin-input" class="search-input no-icon mono" style="text-align:center;font-size:15px;" placeholder="Nhập mã PIN..." onkeydown="if(event.key==='Enter')unlockWithPin()" />
           <button class="btn btn-dark" onclick="unlockWithPin()">Mở khóa</button>
@@ -864,10 +926,56 @@
       <nav class="desktop-nav">
         <button class="desktop-nav-link active" id="dnav-overview" onclick="switchSection('overview')">Tổng quan</button>
         <button class="desktop-nav-link" id="dnav-ledger" onclick="switchSection('ledger')">Chi tiết</button>
-        <button class="desktop-nav-link" id="dnav-unclear" onclick="switchSection('unclear')">Nội dung chưa rõ (<span id="dnav-unclear-count">0</span>)</button>
         <button class="desktop-nav-link" id="dnav-rules" onclick="switchSection('rules')">#Tag</button>
-        <button class="desktop-nav-link" id="dnav-security" onclick="switchSection('security')">Face ID / Passkey</button>
       </nav>
+
+      <div class="header-actions">
+        <div class="dropdown-wrap" id="load-dropdown-wrap">
+          <button class="header-cta" onclick="toggleLoadMenu(event)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Load file</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div id="load-dropdown-menu" class="dropdown-menu hidden">
+            <button class="dropdown-item" onclick="closeLoadMenu(); triggerFileSelect(false)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--bordeaux)" stroke-width="2.2" style="margin-top:2px;flex-shrink:0;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <div>
+                <div style="font-size:13px;font-weight:700;">Load file</div>
+                <div style="font-size:11px;color:var(--muted);">Nạp mới file Excel (.xlsx) hoặc CSV</div>
+              </div>
+            </button>
+            <div class="dropdown-divider"></div>
+            <button class="dropdown-item" onclick="closeLoadMenu(); triggerFileSelect(true)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--bordeaux)" stroke-width="2.2" style="margin-top:2px;flex-shrink:0;"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <div>
+                <div style="font-size:13px;font-weight:700;">Load nối thêm năm</div>
+                <div style="font-size:11px;color:var(--muted);">Ghép thêm file sao kê của năm khác</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div class="dropdown-wrap" id="lock-dropdown-wrap">
+          <button class="header-icon-btn" onclick="handleHeaderLockClick(event)" title="Khóa màn hình & thiết lập đăng nhập" aria-label="Khóa màn hình">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </button>
+          <div id="lock-dropdown-menu" class="dropdown-menu hidden" style="width:220px;">
+            <button class="dropdown-item" onclick="closeLockMenu(); lockScreenNow()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--bordeaux)" stroke-width="2.2" style="flex-shrink:0;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <div style="font-size:13px;font-weight:700;">Khóa màn hình ngay</div>
+            </button>
+            <div class="dropdown-divider"></div>
+            <button class="dropdown-item" onclick="closeLockMenu(); switchSection('security')">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" style="flex-shrink:0;"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+              <div style="font-size:13px;font-weight:600;">Thiết lập khóa & Passkey</div>
+            </button>
+          </div>
+        </div>
+
+        <button class="header-icon-btn" onclick="toggleTheme()" title="Chuyển đổi giao diện sáng / tối" aria-label="Đổi giao diện sáng tối">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -881,42 +989,6 @@
       </div>
       <button class="btn" style="min-height:32px;padding:4px 12px;font-size:12px;" onclick="hideToast()">Đóng</button>
     </div>
-
-    <!-- Toolbar & File Loader -->
-    <section class="card">
-      <div class="toolbar-grid">
-        <div>
-          <div class="meta-line">
-            <span>Kỳ dữ liệu: <strong id="meta-period" style="color:var(--text);">—</strong></span>
-            <span>·</span>
-            <span class="mono" style="font-weight:700;color:var(--text);" id="meta-tx-count">0 giao dịch</span>
-            <span>·</span>
-            <span>Cần rà soát: <a onclick="switchSection('unclear')" style="color:var(--amber);font-weight:700;text-decoration:underline;cursor:pointer;" id="meta-unclear-link">0 giao dịch nội dung chưa rõ</a></span>
-          </div>
-          <div id="single-year-hint" style="font-size:12px;color:var(--muted);margin-top:4px;">
-            Bấm nút <strong>"Load file"</strong> bên phải và chọn file Excel <code>.xlsx</code> gốc trên máy để đọc toàn bộ 15 sheet từ năm 2011 đến 2025.
-          </div>
-        </div>
-
-        <div class="toolbar-actions">
-          <button class="btn btn-primary" onclick="triggerFileSelect(false)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>Load file</span>
-          </button>
-          <button class="btn" onclick="triggerFileSelect(true)" title="Chọn thêm các file CSV hoặc Excel của các năm khác để nối tiếp vào dữ liệu hiện tại">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            <span>Load nối thêm năm</span>
-          </button>
-          <button class="btn" onclick="lockScreenNow()" title="Khóa màn hình bằng Face ID (iOS) / Passkey (PC)">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--bordeaux)" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            <span id="toolbar-lock-label">Cài Face ID / Passkey</span>
-          </button>
-          <button class="btn" style="padding:8px 11px;" onclick="toggleTheme()" title="Chuyển đổi giao diện sáng / tối" aria-label="Đổi giao diện sáng tối">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-          </button>
-        </div>
-      </div>
-    </section>
 
     <!-- PRIMARY 4 KPIs: Tổng thu nhập, Tổng chi tiêu, Số dư đầu năm, Số dư cuối năm -->
     <section class="kpi-grid-4">
@@ -996,21 +1068,6 @@
 
     <!-- SECTION 1: OVERVIEW (Tổng quan) -->
     <div id="sec-overview" class="animate-section" style="display:flex;flex-direction:column;gap:18px;">
-      <!-- Unclear alert banner -->
-      <div id="overview-unclear-alert" class="card hidden" style="border-color:var(--amber-border);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
-        <div style="max-width:780px;">
-          <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--text);">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-            <span id="overview-unclear-title">Phát hiện giao dịch có nội dung viết tắt hoặc chưa rõ ràng</span>
-          </div>
-          <div style="font-size:12.5px;color:var(--muted);margin-top:4px;">
-            Ví dụ: <code>BSL c/v 1184</code>, <code>BSL THEO CV 252/NHNO-HCNS</code>, <code>TRUY LINH V2:DG800000</code> hoặc chỉ ghi tên người chuyển. Hệ thống đã chuẩn bị sẵn đề xuất #Tag cho từng dòng.
-          </div>
-        </div>
-        <button class="btn btn-amber" onclick="switchSection('unclear')">
-          <span id="overview-unclear-btn">Xem & duyệt đề xuất #Tag</span>
-        </button>
-      </div>
 
       <!-- Period Financial Matrix -->
       <section class="card">
@@ -1108,24 +1165,6 @@
       </section>
     </div>
 
-    <!-- SECTION 3: NỘI DUNG CHƯA RÕ (Unclear & Suggestions) -->
-    <div id="sec-unclear" class="hidden animate-section" style="display:flex;flex-direction:column;gap:16px;">
-      <section class="card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
-        <div style="max-width:820px;">
-          <div style="font-size:16.5px;font-weight:700;" id="unclear-header-title">Giao dịch có nội dung không rõ ràng & đề xuất phân loại #Tag</div>
-          <div style="font-size:12.5px;color:var(--muted);margin-top:4px;">
-            Danh sách các giao dịch dùng mã viết tắt nội bộ (ví dụ: <code>BSL c/v</code>, <code>TRUY LINH V2</code>), chỉ ghi họ tên người chuyển hoặc chưa khớp từ khóa. Bạn có thể bấm chấp nhận đề xuất hoặc lưu thành quy tắc tự động.
-          </div>
-        </div>
-        <button class="btn btn-primary" id="btn-accept-all-unclear" onclick="acceptAllSuggestions()">
-          <span id="btn-accept-all-label">Chấp nhận tất cả đề xuất</span>
-        </button>
-      </section>
-
-      <section class="card">
-        <div id="unclear-list-container" class="list-divide hoverable"></div>
-      </section>
-    </div>
 
     <!-- SECTION 4: #TAG RULE ENGINE -->
     <div id="sec-rules" class="hidden animate-section" style="display:flex;flex-direction:column;gap:16px;">
@@ -1174,15 +1213,18 @@
                 <span style="font-size:12px;font-weight:600;color:var(--muted);">Phương thức 1 · Sinh trắc học thiết bị</span>
                 <span class="mono" style="font-size:12px;font-weight:700;color:var(--green);" id="sec-bio-status">Sẵn sàng</span>
               </div>
-              <div style="font-size:16px;font-weight:700;margin-bottom:8px;" id="sec-device-title">Đăng ký Face ID / Passkey</div>
+              <div style="font-size:16px;font-weight:700;margin-bottom:8px;" id="sec-device-title">Đăng ký bảo mật thiết bị</div>
               <div style="font-size:13px;color:var(--muted);line-height:1.55;">
                 Khi bấm nút đăng ký bên dưới, trình duyệt trên <strong>iPhone / iPad</strong> sẽ kích hoạt <strong>Face ID / Touch ID</strong>, hoặc trên <strong>PC / Laptop</strong> sẽ kích hoạt <strong>Windows Hello / Passkey</strong> để tạo khóa bảo mật lưu trực tiếp trong phần cứng thiết bị.
               </div>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:6px;">
-              <button class="btn btn-primary" onclick="registerDeviceBiometrics()">
+              <button class="btn btn-primary" onclick="registerDeviceBiometrics('platform')">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M2 12a10 10 0 0 1 18-6"/></svg>
-                <span>Kích hoạt Face ID / Passkey</span>
+                <span>Kích hoạt bảo mật thiết bị</span>
+              </button>
+              <button class="btn btn-dark" onclick="registerDeviceBiometrics('any')">
+                <span>Đăng ký Passkey bằng iPhone / iPad (quét QR)</span>
               </button>
               <button class="btn" onclick="unlockWithBiometrics()">
                 <span>Kiểm tra xác thực thử</span>
@@ -1198,7 +1240,7 @@
                 Khi mở file HTML trực tiếp từ ứng dụng Tệp (Files) trên iPhone hoặc trình duyệt di động, bạn có thể dùng Face ID hoặc nhập mã PIN dự phòng này để mở khóa.
               </div>
               <div style="display:flex;gap:8px;">
-                <input type="password" inputmode="numeric" id="cfg-pin-input" class="search-input no-icon mono" placeholder="Ví dụ: 2025" />
+                <input type="password" inputmode="numeric" id="cfg-pin-input" class="search-input no-icon mono" placeholder="Nhập mã PIN tự chọn (4 - 8 số)" />
                 <button class="btn btn-dark" onclick="savePinConfiguration()">Lưu & bật khóa</button>
               </div>
             </div>
@@ -1216,7 +1258,7 @@
     </div>
   </main>
 
-  <!-- MOBILE & TABLET BOTTOM NAVIGATION BAR (5 TABS) -->
+  <!-- MOBILE & TABLET BOTTOM NAVIGATION BAR (4 TABS) -->
   <nav class="mobile-bottom-nav">
     <button class="mob-tab active" id="mnav-overview" onclick="switchSection('overview')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
@@ -1225,10 +1267,6 @@
     <button class="mob-tab" id="mnav-ledger" onclick="switchSection('ledger')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
       <span>Chi tiết</span>
-    </button>
-    <button class="mob-tab" id="mnav-unclear" onclick="switchSection('unclear')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-      <span>Chưa rõ (<span id="mnav-unclear-count">0</span>)</span>
     </button>
     <button class="mob-tab" id="mnav-rules" onclick="switchSection('rules')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
@@ -1240,7 +1278,7 @@
     </button>
   </nav>
 
-  <script id="ipcas-offline-payload" type="application/json">{"metadata":{"currency":"VND","statementPeriod":"18/02/2011 — 31/12/2011 (1 Sheet CSV đính kèm · Bấm \"Load file\" để nạp file .xlsx 15 sheet 2011–2025)","lastUpdated":"02/12/2026"},"rules":[{"id":"rule-fee","category":"Phí dịch vụ","keywords":["fee for sms","annual fee","phi dich vu","thu phi","phi ql","phi duy tri","phi sms","e-mobile","emobile","phi thuong nien","vat phi","service charge","fee"],"direction":"OUT","priority":100,"description":"Nhận diện các khoản phí SMS (Fee for SMS), phí thường niên (Annual FEE), phí quản lý tài khoản"},{"id":"rule-overdraft-interest","category":"Lãi thấu chi","keywords":["lai thau chi","w200","thau chi"],"direction":"OUT","priority":98,"description":"Nhận diện các khoản thu lãi thấu chi cuối tháng (mã giao dịch W200 - Lãi thấu chi)"},{"id":"rule-meal","category":"Ăn ca","keywords":["chi an ca","an ca","tien an ca","an trua"],"direction":"IN","priority":96,"description":"Nhận diện các khoản chi tiền ăn ca hàng tháng (ví dụ: Chi an ca Tháng 02 Năm 2011)"},{"id":"rule-overtime","category":"Ngoài giờ","keywords":["ngoai gio","lam them gio","tang ca"],"direction":"IN","priority":94,"description":"Nhận diện các khoản thanh toán làm thêm ngoài giờ theo quý/tháng (ví dụ: Ngoai gio Quy II/2011)"},{"id":"rule-bonus","category":"Thưởng & Phụ cấp","keywords":["thuong","trang phuc","happy new year","30/04","01/05","2.9","2/9","khen thuong","phu cap","thang 13","tet","quyet toan","phuc loi","boi duong","cong tac phi","ho tro","tro cap","bonus"],"direction":"IN","priority":92,"description":"Nhận diện thưởng lễ (30/04 - 01/05, 2/9, Tết), trang phục, phụ cấp, khen thưởng"},{"id":"rule-salary","category":"Lương","keywords":["chi luong","luong ky 1","luong ky 2","luong v1","luong v2","tra luong","thanh toan luong","tt luong","tam ung luong","luong thang","salary","payroll"],"direction":"IN","priority":90,"description":"Nhận diện chi lương kỳ 1, chi lương kỳ 2, lương V2"},{"id":"rule-interest","category":"Lãi tiền gửi","keywords":["lai tien gui","w100","tra lai","lai kkh","lai khong ky han","nhap lai","interest"],"direction":"IN","priority":85,"description":"Nhận diện lãi tiền gửi không kỳ hạn định kỳ cuối tháng (mã giao dịch W100)"},{"id":"rule-atm","category":"Rút tiền mặt","keywords":["rut tien mat","atm","cdm","cash withdrawal","rut tm","linh tien mat"],"direction":"OUT","priority":80,"description":"Giao dịch rút tiền mặt"},{"id":"rule-transfer","category":"Chuyển khoản & Thanh toán","keywords":["tra tien vay","chuyen khoan","chuyen tien","thanh toan","ibft","napas"],"direction":"BOTH","priority":60,"description":"Các giao dịch chuyển khoản cá nhân, trả tiền vay và thanh toán khác"}],"transactions":[{"id":"ipcas-2011-1-2011-02-18","date":"2011-02-18","displayDate":"18/02/2011","year":2011,"month":2,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110201-20110228)","debit":5000,"credit":0,"balance":45000,"beforeBalance":50000,"trTime":"03:12:19","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-2-2011-02-18","date":"2011-02-18","displayDate":"18/02/2011","year":2011,"month":2,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110200814","description":"Chi an ca Tháng 02 Năm 2011","debit":0,"credit":550000,"balance":595000,"beforeBalance":45000,"trTime":"16:37:46","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-3-2011-02-18","date":"2011-02-18","displayDate":"18/02/2011","year":2011,"month":2,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110200869","description":"Chi luong ky 1 Tháng 02 Năm 2011","debit":0,"credit":1863963,"balance":2458963,"beforeBalance":595000,"trTime":"16:40:23","category":"Lương","isUnclear":false},{"id":"ipcas-2011-4-2011-02-28","date":"2011-02-28","displayDate":"28/02/2011","year":2011,"month":2,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-1","description":"Lãi tiền gửi (W100)","debit":0,"credit":500,"balance":359463,"beforeBalance":358963,"trTime":"01:13:07","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-5-2011-03-15","date":"2011-03-15","displayDate":"15/03/2011","year":2011,"month":3,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : BSL c/v 1184 ngay14/03/11","debit":0,"credit":1000000,"balance":1059463,"beforeBalance":59463,"trTime":"17:52:56","category":"Khác","isUnclear":true,"unclearReason":"Nội dung dùng từ viết tắt nội bộ \"BSL / CV\" chưa rõ là Lương hay Thưởng","suggestion":{"suggestedCategory":"Thưởng & Phụ cấp","reason":"Cụm từ \"BSL\" (Bổ sung lương theo công văn HCNS) từ TK nội bộ #4702201001882 → Đề xuất gán Tag \"Thưởng & Phụ cấp\" hoặc \"Lương\"","extractedKeyword":"bsl"}},{"id":"ipcas-2011-6-2011-03-19","date":"2011-03-19","displayDate":"19/03/2011","year":2011,"month":3,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110301-20110331)","debit":5000,"credit":0,"balance":1054463,"beforeBalance":1059463,"trTime":"04:47:16","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-7-2011-03-29","date":"2011-03-29","displayDate":"29/03/2011","year":2011,"month":3,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110301486","description":"Chi an ca Tháng 03 Năm 2011","debit":0,"credit":550000,"balance":604463,"beforeBalance":54463,"trTime":"09:18:08","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-8-2011-03-29","date":"2011-03-29","displayDate":"29/03/2011","year":2011,"month":3,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110301540","description":"Chi luong ky 1 Tháng 03 Năm 2011","debit":0,"credit":1863963,"balance":2468426,"beforeBalance":604463,"trTime":"09:37:36","category":"Lương","isUnclear":false},{"id":"ipcas-2011-9-2011-03-31","date":"2011-03-31","displayDate":"31/03/2011","year":2011,"month":3,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-2","description":"Lãi tiền gửi (W100)","debit":0,"credit":1700,"balance":1970126,"beforeBalance":1968426,"trTime":"02:46:27","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-10-2011-04-21","date":"2011-04-21","displayDate":"21/04/2011","year":2011,"month":4,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110401-20110430)","debit":5000,"credit":0,"balance":415126,"beforeBalance":420126,"trTime":"01:45:55","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-11-2011-04-26","date":"2011-04-26","displayDate":"26/04/2011","year":2011,"month":4,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : THUONG 30/04 - 01/05- TLN","debit":0,"credit":2000000,"balance":2115126,"beforeBalance":115126,"trTime":"10:44:23","category":"Thưởng & Phụ cấp","isUnclear":false},{"id":"ipcas-2011-12-2011-04-26","date":"2011-04-26","displayDate":"26/04/2011","year":2011,"month":4,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110402021","description":"Chi an ca Tháng 04 Năm 2011","debit":0,"credit":495000,"balance":2610126,"beforeBalance":2115126,"trTime":"17:22:28","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-13-2011-04-26","date":"2011-04-26","displayDate":"26/04/2011","year":2011,"month":4,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110402073","description":"Chi luong ky 1 Tháng 04 Năm 2011","debit":0,"credit":2662803,"balance":5272929,"beforeBalance":2610126,"trTime":"17:25:05","category":"Lương","isUnclear":false},{"id":"ipcas-2011-14-2011-04-29","date":"2011-04-29","displayDate":"29/04/2011","year":2011,"month":4,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-4","description":"Lãi tiền gửi (W100)","debit":0,"credit":3700,"balance":4076629,"beforeBalance":4072929,"trTime":"01:36:33","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-15-2011-05-17","date":"2011-05-17","displayDate":"17/05/2011","year":2011,"month":5,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : trang phuc 2011","debit":0,"credit":5000000,"balance":5136889,"beforeBalance":136889,"trTime":"09:34:22","category":"Thưởng & Phụ cấp","isUnclear":false},{"id":"ipcas-2011-16-2011-05-17","date":"2011-05-17","displayDate":"17/05/2011","year":2011,"month":5,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : Luong V2  T4/2011","debit":0,"credit":2192400,"balance":7328739,"beforeBalance":5136339,"trTime":"10:25:01","category":"Lương","isUnclear":false},{"id":"ipcas-2011-17-2011-05-19","date":"2011-05-19","displayDate":"19/05/2011","year":2011,"month":5,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110501-20110531)","debit":5000,"credit":0,"balance":4823739,"beforeBalance":4828739,"trTime":"03:31:50","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-18-2011-05-27","date":"2011-05-27","displayDate":"27/05/2011","year":2011,"month":5,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110503097","description":"Chi luong ky 1 Tháng 05 Năm 2011","debit":0,"credit":2642913,"balance":5866652,"beforeBalance":3223739,"trTime":"14:08:55","category":"Lương","isUnclear":false},{"id":"ipcas-2011-19-2011-05-27","date":"2011-05-27","displayDate":"27/05/2011","year":2011,"month":5,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110503146","description":"Chi an ca Tháng 05 Năm 2011","debit":0,"credit":589000,"balance":6455652,"beforeBalance":5866652,"trTime":"14:14:03","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-20-2011-05-31","date":"2011-05-31","displayDate":"31/05/2011","year":2011,"month":5,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-2","description":"Lãi tiền gửi (W100)","debit":0,"credit":7300,"balance":5462952,"beforeBalance":5455652,"trTime":"00:41:11","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-21-2011-06-08","date":"2011-06-08","displayDate":"08/06/2011","year":2011,"month":6,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110603378","description":"Chi luong ky 2 Tháng 05 Năm 2011","debit":0,"credit":2192400,"balance":5175352,"beforeBalance":2982952,"trTime":"10:47:14","category":"Lương","isUnclear":false},{"id":"ipcas-2011-22-2011-06-10","date":"2011-06-10","displayDate":"10/06/2011","year":2011,"month":6,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"9001683003","description":"Annual FEE","debit":150000,"credit":0,"balance":3745521,"beforeBalance":3895521,"trTime":"01:48:31","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-23-2011-06-21","date":"2011-06-21","displayDate":"21/06/2011","year":2011,"month":6,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110601-20110630)","debit":5000,"credit":0,"balance":3239971,"beforeBalance":3244971,"trTime":"03:30:43","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-24-2011-06-28","date":"2011-06-28","displayDate":"28/06/2011","year":2011,"month":6,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110603737","description":"Chi an ca Tháng 06 Năm 2011","debit":0,"credit":591818,"balance":3731789,"beforeBalance":3139971,"trTime":"10:10:12","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-25-2011-06-28","date":"2011-06-28","displayDate":"28/06/2011","year":2011,"month":6,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110603787","description":"Chi luong ky 1 Tháng 06 Năm 2011","debit":0,"credit":2642913,"balance":6374702,"beforeBalance":3731789,"trTime":"10:14:13","category":"Lương","isUnclear":false},{"id":"ipcas-2011-26-2011-06-30","date":"2011-06-30","displayDate":"30/06/2011","year":2011,"month":6,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-2","description":"Lãi tiền gửi (W100)","debit":0,"credit":9400,"balance":5884102,"beforeBalance":5874702,"trTime":"01:28:00","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-27-2011-07-15","date":"2011-07-15","displayDate":"15/07/2011","year":2011,"month":7,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110701-20110731)","debit":5000,"credit":0,"balance":3624786,"beforeBalance":3629786,"trTime":"02:26:01","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-28-2011-07-15","date":"2011-07-15","displayDate":"15/07/2011","year":2011,"month":7,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : Ngoai gio Quy II/2011","debit":0,"credit":3304000,"balance":6398786,"beforeBalance":3094786,"trTime":"17:47:58","category":"Ngoài giờ","isUnclear":false},{"id":"ipcas-2011-29-2011-07-18","date":"2011-07-18","displayDate":"18/07/2011","year":2011,"month":7,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : BSL THEO CV 252/NHNO-HCNS","debit":0,"credit":1000000,"balance":7118786,"beforeBalance":6118786,"trTime":"15:38:15","category":"Khác","isUnclear":true,"unclearReason":"Nội dung dùng từ viết tắt nội bộ \"BSL / CV\" chưa rõ là Lương hay Thưởng","suggestion":{"suggestedCategory":"Thưởng & Phụ cấp","reason":"Cụm từ \"BSL\" (Bổ sung lương theo công văn HCNS) từ TK nội bộ #4702201001882 → Đề xuất gán Tag \"Thưởng & Phụ cấp\" hoặc \"Lương\"","extractedKeyword":"bsl"}},{"id":"ipcas-2011-30-2011-07-18","date":"2011-07-18","displayDate":"18/07/2011","year":2011,"month":7,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110704168","description":"Chi luong ky 2 Tháng 06 Năm 2011","debit":0,"credit":2192400,"balance":9061186,"beforeBalance":6868786,"trTime":"17:20:01","category":"Lương","isUnclear":false},{"id":"ipcas-2011-31-2011-07-27","date":"2011-07-27","displayDate":"27/07/2011","year":2011,"month":7,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110704399","description":"Chi an ca Tháng 07 Năm 2011","debit":0,"credit":590476,"balance":7128362,"beforeBalance":6537886,"trTime":"15:56:35","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-32-2011-07-27","date":"2011-07-27","displayDate":"27/07/2011","year":2011,"month":7,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110704448","description":"Chi luong ky 1 Tháng 07 Năm 2011","debit":0,"credit":2642913,"balance":9771275,"beforeBalance":7128362,"trTime":"16:01:23","category":"Lương","isUnclear":false},{"id":"ipcas-2011-33-2011-07-30","date":"2011-07-30","displayDate":"30/07/2011","year":2011,"month":7,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-1","description":"Lãi tiền gửi (W100)","debit":0,"credit":15300,"balance":5686575,"beforeBalance":5671275,"trTime":"01:57:25","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-34-2011-08-03","date":"2011-08-03","displayDate":"03/08/2011","year":2011,"month":8,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110804622","description":"Chi luong ky 2 Tháng 07 Năm 2011","debit":0,"credit":2610000,"balance":7456575,"beforeBalance":4846575,"trTime":"10:50:54","category":"Lương","isUnclear":false},{"id":"ipcas-2011-35-2011-08-09","date":"2011-08-09","displayDate":"09/08/2011","year":2011,"month":8,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702207000530","description":"LE VAN THANG TRA TIEN VAY","debit":0,"credit":190000,"balance":8578359,"beforeBalance":8388359,"trTime":"09:01:27","category":"Chuyển khoản & Thanh toán","isUnclear":true,"unclearReason":"Giao dịch cá nhân trả tiền vay, cần xác nhận nhóm Tag","suggestion":{"suggestedCategory":"Chuyển khoản & Thanh toán","reason":"Nội dung \"TRA TIEN VAY\" từ cá nhân → Đề xuất giữ ở \"Chuyển khoản & Thanh toán\" hoặc chuyển sang \"Khác\"","extractedKeyword":"tra tien vay"}},{"id":"ipcas-2011-36-2011-08-13","date":"2011-08-13","displayDate":"13/08/2011","year":2011,"month":8,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110801-20110831)","debit":5000,"credit":0,"balance":7173359,"beforeBalance":7178359,"trTime":"05:31:08","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-37-2011-08-18","date":"2011-08-18","displayDate":"18/08/2011","year":2011,"month":8,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : THUONG 2.9.2011","debit":0,"credit":4740800,"balance":10814159,"beforeBalance":6073359,"trTime":"17:26:40","category":"Thưởng & Phụ cấp","isUnclear":false},{"id":"ipcas-2011-38-2011-08-26","date":"2011-08-26","displayDate":"26/08/2011","year":2011,"month":8,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110805142","description":"Chi an ca Tháng 08 Năm 2011","debit":0,"credit":593043,"balance":9107202,"beforeBalance":8514159,"trTime":"17:01:25","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-39-2011-08-26","date":"2011-08-26","displayDate":"26/08/2011","year":2011,"month":8,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110805192","description":"Chi luong ky 1 Tháng 08 Năm 2011","debit":0,"credit":2642913,"balance":11750115,"beforeBalance":9107202,"trTime":"17:05:20","category":"Lương","isUnclear":false},{"id":"ipcas-2011-40-2011-08-31","date":"2011-08-31","displayDate":"31/08/2011","year":2011,"month":8,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-2","description":"Lãi tiền gửi (W100)","debit":0,"credit":23400,"balance":10203515,"beforeBalance":10180115,"trTime":"01:30:54","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-41-2011-09-01","date":"2011-09-01","displayDate":"01/09/2011","year":2011,"month":9,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110905334","description":"Chi luong ky 2 Tháng 08 Năm 2011","debit":0,"credit":2610000,"balance":12813515,"beforeBalance":10203515,"trTime":"10:45:08","category":"Lương","isUnclear":false},{"id":"ipcas-2011-42-2011-09-16","date":"2011-09-16","displayDate":"16/09/2011","year":2011,"month":9,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110901-20110930)","debit":5000,"credit":0,"balance":11255844,"beforeBalance":11260844,"trTime":"04:15:55","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-43-2011-09-27","date":"2011-09-27","displayDate":"27/09/2011","year":2011,"month":9,"sheetName":"2011","trcd":"X101","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702PAR110905809","description":"Chi luong ky 1 Tháng 09 Năm 2011","debit":0,"credit":2642913,"balance":5808757,"beforeBalance":3165844,"trTime":"16:06:13","category":"Lương","isUnclear":false},{"id":"ipcas-2011-44-2011-09-27","date":"2011-09-27","displayDate":"27/09/2011","year":2011,"month":9,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110905810","description":"Chi an ca Tháng 09 Năm 2011","debit":0,"credit":620000,"balance":6428757,"beforeBalance":5808757,"trTime":"16:06:14","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-45-2011-09-30","date":"2011-09-30","displayDate":"30/09/2011","year":2011,"month":9,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-3","description":"Lãi tiền gửi (W100)","debit":0,"credit":24300,"balance":4613057,"beforeBalance":4588757,"trTime":"04:06:08","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-46-2011-10-06","date":"2011-10-06","displayDate":"06/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111006050","description":"Chi luong ky 2 Tháng 09 Năm 2011","debit":0,"credit":2610000,"balance":5883057,"beforeBalance":3273057,"trTime":"16:48:55","category":"Lương","isUnclear":false},{"id":"ipcas-2011-47-2011-10-07","date":"2011-10-07","displayDate":"07/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702207000191","description":"Lê Mai Uyên Phương","debit":0,"credit":100000,"balance":5733057,"beforeBalance":5633057,"trTime":"13:42:39","category":"Chuyển khoản & Thanh toán","isUnclear":true,"unclearReason":"Nội dung chỉ ghi tên người, không ghi mục đích giao dịch","suggestion":{"suggestedCategory":"Chuyển khoản & Thanh toán","reason":"Giao dịch chỉ hiển thị tên cá nhân (\"Lê Mai Uyên Phương\") không kèm nội dung → Đề xuất gán Tag \"Chuyển khoản & Thanh toán\"","extractedKeyword":"lê mai uyên phương"}},{"id":"ipcas-2011-48-2011-10-13","date":"2011-10-13","displayDate":"13/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : NGOAI GIO Q3/2011","debit":0,"credit":3466000,"balance":6679057,"beforeBalance":3213057,"trTime":"09:33:51","category":"Ngoài giờ","isUnclear":false},{"id":"ipcas-2011-49-2011-10-14","date":"2011-10-14","displayDate":"14/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20111001 - 20111031)","debit":5000,"credit":0,"balance":3674057,"beforeBalance":3679057,"trTime":"01:21:26","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-50-2011-10-27","date":"2011-10-27","displayDate":"27/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111006366","description":"Chi an ca Tháng 10 Năm 2011","debit":0,"credit":620000,"balance":-762493,"beforeBalance":-1382493,"trTime":"15:55:33","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-51-2011-10-27","date":"2011-10-27","displayDate":"27/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111006415","description":"Chi luong ky 1 Tháng 10 Năm 2011","debit":0,"credit":4000113,"balance":3237620,"beforeBalance":-762493,"trTime":"15:59:32","category":"Lương","isUnclear":false},{"id":"ipcas-2011-52-2011-10-31","date":"2011-10-31","displayDate":"31/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-3","description":"Lãi tiền gửi (W100)","debit":0,"credit":6300,"balance":-1596080,"beforeBalance":-1602380,"trTime":"00:56:26","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-53-2011-10-31","date":"2011-10-31","displayDate":"31/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"W200","trcdnm":"Lãi thấu chi","refNo":"SEQ-4","description":"Lãi thấu chi (W200)","debit":5400,"credit":0,"balance":-1601480,"beforeBalance":-1596080,"trTime":"00:56:27","category":"Lãi thấu chi","isUnclear":false},{"id":"ipcas-2011-54-2011-11-02","date":"2011-11-02","displayDate":"02/11/2011","year":2011,"month":11,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111106554","description":"Chi luong ky 2 Tháng 10 Năm 2011","debit":0,"credit":3480000,"balance":758520,"beforeBalance":-2721480,"trTime":"16:24:58","category":"Lương","isUnclear":false},{"id":"ipcas-2011-55-2011-11-03","date":"2011-11-03","displayDate":"03/11/2011","year":2011,"month":11,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : TRUY LINH V2:DG800000","debit":0,"credit":4802400,"balance":5560920,"beforeBalance":758520,"trTime":"10:41:06","category":"Lương","isUnclear":true,"unclearReason":"Nội dung ghi mã viết tắt \"TRUY LINH V2:DG800000\"","suggestion":{"suggestedCategory":"Lương","reason":"Khoản truy lĩnh lương V2 theo đơn giá (TRUY LINH V2) → Đề xuất xác nhận Tag \"Lương\"","extractedKeyword":"truy linh"}},{"id":"ipcas-2011-56-2011-11-17","date":"2011-11-17","displayDate":"17/11/2011","year":2011,"month":11,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20111101 - 20111130)","debit":5000,"credit":0,"balance":3665370,"beforeBalance":3670370,"trTime":"04:31:04","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-57-2011-11-25","date":"2011-11-25","displayDate":"25/11/2011","year":2011,"month":11,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111106928","description":"Chi an ca Tháng 11 Năm 2011","debit":0,"credit":620000,"balance":3395370,"beforeBalance":2775370,"trTime":"16:15:32","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-58-2011-11-25","date":"2011-11-25","displayDate":"25/11/2011","year":2011,"month":11,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111106978","description":"Chi luong ky 1 Tháng 11 Năm 2011","debit":0,"credit":4000113,"balance":7395483,"beforeBalance":3395370,"trTime":"16:18:00","category":"Lương","isUnclear":false},{"id":"ipcas-2011-59-2011-11-30","date":"2011-11-30","displayDate":"30/11/2011","year":2011,"month":11,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-3","description":"Lãi tiền gửi (W100)","debit":0,"credit":11800,"balance":5607283,"beforeBalance":5595483,"trTime":"01:22:00","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-60-2011-11-30","date":"2011-11-30","displayDate":"30/11/2011","year":2011,"month":11,"sheetName":"2011","trcd":"W200","trcdnm":"Lãi thấu chi","refNo":"SEQ-4","description":"Lãi thấu chi (W200)","debit":1300,"credit":0,"balance":5605983,"beforeBalance":5607283,"trTime":"01:22:00","category":"Lãi thấu chi","isUnclear":false},{"id":"ipcas-2011-61-2011-12-02","date":"2011-12-02","displayDate":"02/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111207126","description":"Chi luong ky 2 Tháng 11 Năm 2011","debit":0,"credit":3480000,"balance":8337854,"beforeBalance":4857854,"trTime":"10:11:22","category":"Lương","isUnclear":false},{"id":"ipcas-2011-62-2011-12-14","date":"2011-12-14","displayDate":"14/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20111201 - 20111231)","debit":5000,"credit":0,"balance":3012854,"beforeBalance":3017854,"trTime":"03:50:16","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-63-2011-12-20","date":"2011-12-20","displayDate":"20/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : BSL TDL-HAPPY NEW YEAR","debit":0,"credit":7008100,"balance":7020954,"beforeBalance":12854,"trTime":"17:27:36","category":"Thưởng & Phụ cấp","isUnclear":false},{"id":"ipcas-2011-64-2011-12-26","date":"2011-12-26","displayDate":"26/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111207583","description":"Chi an ca Tháng 12 Năm 2011","debit":0,"credit":620000,"balance":-838637,"beforeBalance":-1458637,"trTime":"10:48:02","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-65-2011-12-26","date":"2011-12-26","displayDate":"26/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111207632","description":"Chi luong ky 1 Tháng 12 Năm 2011","debit":0,"credit":4000113,"balance":3161476,"beforeBalance":-838637,"trTime":"10:50:01","category":"Lương","isUnclear":false},{"id":"ipcas-2011-66-2011-12-30","date":"2011-12-30","displayDate":"30/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : NGOAI GIO Q4/11","debit":0,"credit":4523000,"balance":7074476,"beforeBalance":2551476,"trTime":"09:23:36","category":"Ngoài giờ","isUnclear":false},{"id":"ipcas-2011-67-2011-12-31","date":"2011-12-31","displayDate":"31/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-8","description":"Lãi tiền gửi (W100)","debit":0,"credit":6400,"balance":1330876,"beforeBalance":1324476,"trTime":"11:54:39","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-68-2011-12-31","date":"2011-12-31","displayDate":"31/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"W200","trcdnm":"Lãi thấu chi","refNo":"SEQ-9","description":"Lãi thấu chi (W200)","debit":900,"credit":0,"balance":1329976,"beforeBalance":1330876,"trTime":"11:54:39","category":"Lãi thấu chi","isUnclear":false}],"securityConfig":{"enabled":false},"exportedAt":"12:23:37 2/12/2026"}</script>
+  <script id="ipcas-offline-payload" type="application/json">{"metadata":{"currency":"VND","statementPeriod":"18/02/2011 — 31/12/2011 (1 Sheet CSV đính kèm · Bấm \"Load file\" để nạp file .xlsx 15 sheet 2011–2025)","lastUpdated":"02/12/2026"},"rules":[{"id":"rule-fee","category":"Phí dịch vụ","keywords":["fee for sms","annual fee","phi dich vu","thu phi","phi ql","phi duy tri","phi sms","e-mobile","emobile","phi thuong nien","vat phi","service charge","fee"],"direction":"OUT","priority":100,"description":"Nhận diện các khoản phí SMS (Fee for SMS), phí thường niên (Annual FEE), phí quản lý tài khoản"},{"id":"rule-overdraft-interest","category":"Lãi thấu chi","keywords":["lai thau chi","w200","thau chi"],"direction":"OUT","priority":98,"description":"Nhận diện các khoản thu lãi thấu chi cuối tháng (mã giao dịch W200 - Lãi thấu chi)"},{"id":"rule-meal","category":"Ăn ca","keywords":["chi an ca","an ca","tien an ca","an trua"],"direction":"IN","priority":96,"description":"Nhận diện các khoản chi tiền ăn ca hàng tháng (ví dụ: Chi an ca Tháng 02 Năm 2011)"},{"id":"rule-overtime","category":"Ngoài giờ","keywords":["ngoai gio","lam them gio","tang ca"],"direction":"IN","priority":94,"description":"Nhận diện các khoản thanh toán làm thêm ngoài giờ theo quý/tháng (ví dụ: Ngoai gio Quy II/2011)"},{"id":"rule-bonus","category":"Thưởng & Phụ cấp","keywords":["thuong","trang phuc","happy new year","30/04","01/05","2.9","2/9","khen thuong","phu cap","thang 13","tet","quyet toan","phuc loi","boi duong","cong tac phi","ho tro","tro cap","bonus"],"direction":"IN","priority":92,"description":"Nhận diện thưởng lễ (30/04 - 01/05, 2/9, Tết), trang phục, phụ cấp, khen thưởng"},{"id":"rule-salary","category":"Lương","keywords":["chi luong","luong ky 1","luong ky 2","luong v1","luong v2","tra luong","thanh toan luong","tt luong","tam ung luong","luong thang","salary","payroll"],"direction":"IN","priority":90,"description":"Nhận diện chi lương kỳ 1, chi lương kỳ 2, lương V2"},{"id":"rule-interest","category":"Lãi tiền gửi","keywords":["lai tien gui","w100","tra lai","lai kkh","lai khong ky han","nhap lai","interest"],"direction":"IN","priority":85,"description":"Nhận diện lãi tiền gửi không kỳ hạn định kỳ cuối tháng (mã giao dịch W100)"},{"id":"rule-atm","category":"Rút tiền mặt","keywords":["rut tien mat","atm","cdm","cash withdrawal","rut tm","linh tien mat"],"direction":"OUT","priority":80,"description":"Giao dịch rút tiền mặt"},{"id":"rule-transfer","category":"Chuyển khoản & Thanh toán","keywords":["tra tien vay","chuyen khoan","chuyen tien","thanh toan","ibft","napas"],"direction":"BOTH","priority":60,"description":"Các giao dịch chuyển khoản cá nhân, trả tiền vay và thanh toán khác"}],"transactions":[{"id":"ipcas-2011-1-2011-02-18","date":"2011-02-18","displayDate":"18/02/2011","year":2011,"month":2,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110201-20110228)","debit":5000,"credit":0,"balance":45000,"beforeBalance":50000,"trTime":"03:12:19","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-2-2011-02-18","date":"2011-02-18","displayDate":"18/02/2011","year":2011,"month":2,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110200814","description":"Chi an ca Tháng 02 Năm 2011","debit":0,"credit":550000,"balance":595000,"beforeBalance":45000,"trTime":"16:37:46","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-3-2011-02-18","date":"2011-02-18","displayDate":"18/02/2011","year":2011,"month":2,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110200869","description":"Chi luong ky 1 Tháng 02 Năm 2011","debit":0,"credit":1863963,"balance":2458963,"beforeBalance":595000,"trTime":"16:40:23","category":"Lương","isUnclear":false},{"id":"ipcas-2011-4-2011-02-28","date":"2011-02-28","displayDate":"28/02/2011","year":2011,"month":2,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-1","description":"Lãi tiền gửi (W100)","debit":0,"credit":500,"balance":359463,"beforeBalance":358963,"trTime":"01:13:07","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-5-2011-03-15","date":"2011-03-15","displayDate":"15/03/2011","year":2011,"month":3,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : BSL c/v 1184 ngay14/03/11","debit":0,"credit":1000000,"balance":1059463,"beforeBalance":59463,"trTime":"17:52:56","category":"Khác","isUnclear":true,"unclearReason":"Nội dung dùng từ viết tắt nội bộ \"BSL / CV\" chưa rõ là Lương hay Thưởng","suggestion":{"suggestedCategory":"Thưởng & Phụ cấp","reason":"Cụm từ \"BSL\" (Bổ sung lương theo công văn HCNS) từ TK nội bộ #4702201001882 → Đề xuất gán Tag \"Thưởng & Phụ cấp\" hoặc \"Lương\"","extractedKeyword":"bsl"}},{"id":"ipcas-2011-6-2011-03-19","date":"2011-03-19","displayDate":"19/03/2011","year":2011,"month":3,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110301-20110331)","debit":5000,"credit":0,"balance":1054463,"beforeBalance":1059463,"trTime":"04:47:16","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-7-2011-03-29","date":"2011-03-29","displayDate":"29/03/2011","year":2011,"month":3,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110301486","description":"Chi an ca Tháng 03 Năm 2011","debit":0,"credit":550000,"balance":604463,"beforeBalance":54463,"trTime":"09:18:08","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-8-2011-03-29","date":"2011-03-29","displayDate":"29/03/2011","year":2011,"month":3,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110301540","description":"Chi luong ky 1 Tháng 03 Năm 2011","debit":0,"credit":1863963,"balance":2468426,"beforeBalance":604463,"trTime":"09:37:36","category":"Lương","isUnclear":false},{"id":"ipcas-2011-9-2011-03-31","date":"2011-03-31","displayDate":"31/03/2011","year":2011,"month":3,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-2","description":"Lãi tiền gửi (W100)","debit":0,"credit":1700,"balance":1970126,"beforeBalance":1968426,"trTime":"02:46:27","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-10-2011-04-21","date":"2011-04-21","displayDate":"21/04/2011","year":2011,"month":4,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110401-20110430)","debit":5000,"credit":0,"balance":415126,"beforeBalance":420126,"trTime":"01:45:55","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-11-2011-04-26","date":"2011-04-26","displayDate":"26/04/2011","year":2011,"month":4,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : THUONG 30/04 - 01/05- TLN","debit":0,"credit":2000000,"balance":2115126,"beforeBalance":115126,"trTime":"10:44:23","category":"Thưởng & Phụ cấp","isUnclear":false},{"id":"ipcas-2011-12-2011-04-26","date":"2011-04-26","displayDate":"26/04/2011","year":2011,"month":4,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110402021","description":"Chi an ca Tháng 04 Năm 2011","debit":0,"credit":495000,"balance":2610126,"beforeBalance":2115126,"trTime":"17:22:28","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-13-2011-04-26","date":"2011-04-26","displayDate":"26/04/2011","year":2011,"month":4,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110402073","description":"Chi luong ky 1 Tháng 04 Năm 2011","debit":0,"credit":2662803,"balance":5272929,"beforeBalance":2610126,"trTime":"17:25:05","category":"Lương","isUnclear":false},{"id":"ipcas-2011-14-2011-04-29","date":"2011-04-29","displayDate":"29/04/2011","year":2011,"month":4,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-4","description":"Lãi tiền gửi (W100)","debit":0,"credit":3700,"balance":4076629,"beforeBalance":4072929,"trTime":"01:36:33","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-15-2011-05-17","date":"2011-05-17","displayDate":"17/05/2011","year":2011,"month":5,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : trang phuc 2011","debit":0,"credit":5000000,"balance":5136889,"beforeBalance":136889,"trTime":"09:34:22","category":"Thưởng & Phụ cấp","isUnclear":false},{"id":"ipcas-2011-16-2011-05-17","date":"2011-05-17","displayDate":"17/05/2011","year":2011,"month":5,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : Luong V2  T4/2011","debit":0,"credit":2192400,"balance":7328739,"beforeBalance":5136339,"trTime":"10:25:01","category":"Lương","isUnclear":false},{"id":"ipcas-2011-17-2011-05-19","date":"2011-05-19","displayDate":"19/05/2011","year":2011,"month":5,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110501-20110531)","debit":5000,"credit":0,"balance":4823739,"beforeBalance":4828739,"trTime":"03:31:50","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-18-2011-05-27","date":"2011-05-27","displayDate":"27/05/2011","year":2011,"month":5,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110503097","description":"Chi luong ky 1 Tháng 05 Năm 2011","debit":0,"credit":2642913,"balance":5866652,"beforeBalance":3223739,"trTime":"14:08:55","category":"Lương","isUnclear":false},{"id":"ipcas-2011-19-2011-05-27","date":"2011-05-27","displayDate":"27/05/2011","year":2011,"month":5,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110503146","description":"Chi an ca Tháng 05 Năm 2011","debit":0,"credit":589000,"balance":6455652,"beforeBalance":5866652,"trTime":"14:14:03","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-20-2011-05-31","date":"2011-05-31","displayDate":"31/05/2011","year":2011,"month":5,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-2","description":"Lãi tiền gửi (W100)","debit":0,"credit":7300,"balance":5462952,"beforeBalance":5455652,"trTime":"00:41:11","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-21-2011-06-08","date":"2011-06-08","displayDate":"08/06/2011","year":2011,"month":6,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110603378","description":"Chi luong ky 2 Tháng 05 Năm 2011","debit":0,"credit":2192400,"balance":5175352,"beforeBalance":2982952,"trTime":"10:47:14","category":"Lương","isUnclear":false},{"id":"ipcas-2011-22-2011-06-10","date":"2011-06-10","displayDate":"10/06/2011","year":2011,"month":6,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"9001683003","description":"Annual FEE","debit":150000,"credit":0,"balance":3745521,"beforeBalance":3895521,"trTime":"01:48:31","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-23-2011-06-21","date":"2011-06-21","displayDate":"21/06/2011","year":2011,"month":6,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110601-20110630)","debit":5000,"credit":0,"balance":3239971,"beforeBalance":3244971,"trTime":"03:30:43","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-24-2011-06-28","date":"2011-06-28","displayDate":"28/06/2011","year":2011,"month":6,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110603737","description":"Chi an ca Tháng 06 Năm 2011","debit":0,"credit":591818,"balance":3731789,"beforeBalance":3139971,"trTime":"10:10:12","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-25-2011-06-28","date":"2011-06-28","displayDate":"28/06/2011","year":2011,"month":6,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110603787","description":"Chi luong ky 1 Tháng 06 Năm 2011","debit":0,"credit":2642913,"balance":6374702,"beforeBalance":3731789,"trTime":"10:14:13","category":"Lương","isUnclear":false},{"id":"ipcas-2011-26-2011-06-30","date":"2011-06-30","displayDate":"30/06/2011","year":2011,"month":6,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-2","description":"Lãi tiền gửi (W100)","debit":0,"credit":9400,"balance":5884102,"beforeBalance":5874702,"trTime":"01:28:00","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-27-2011-07-15","date":"2011-07-15","displayDate":"15/07/2011","year":2011,"month":7,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110701-20110731)","debit":5000,"credit":0,"balance":3624786,"beforeBalance":3629786,"trTime":"02:26:01","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-28-2011-07-15","date":"2011-07-15","displayDate":"15/07/2011","year":2011,"month":7,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : Ngoai gio Quy II/2011","debit":0,"credit":3304000,"balance":6398786,"beforeBalance":3094786,"trTime":"17:47:58","category":"Ngoài giờ","isUnclear":false},{"id":"ipcas-2011-29-2011-07-18","date":"2011-07-18","displayDate":"18/07/2011","year":2011,"month":7,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : BSL THEO CV 252/NHNO-HCNS","debit":0,"credit":1000000,"balance":7118786,"beforeBalance":6118786,"trTime":"15:38:15","category":"Khác","isUnclear":true,"unclearReason":"Nội dung dùng từ viết tắt nội bộ \"BSL / CV\" chưa rõ là Lương hay Thưởng","suggestion":{"suggestedCategory":"Thưởng & Phụ cấp","reason":"Cụm từ \"BSL\" (Bổ sung lương theo công văn HCNS) từ TK nội bộ #4702201001882 → Đề xuất gán Tag \"Thưởng & Phụ cấp\" hoặc \"Lương\"","extractedKeyword":"bsl"}},{"id":"ipcas-2011-30-2011-07-18","date":"2011-07-18","displayDate":"18/07/2011","year":2011,"month":7,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110704168","description":"Chi luong ky 2 Tháng 06 Năm 2011","debit":0,"credit":2192400,"balance":9061186,"beforeBalance":6868786,"trTime":"17:20:01","category":"Lương","isUnclear":false},{"id":"ipcas-2011-31-2011-07-27","date":"2011-07-27","displayDate":"27/07/2011","year":2011,"month":7,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110704399","description":"Chi an ca Tháng 07 Năm 2011","debit":0,"credit":590476,"balance":7128362,"beforeBalance":6537886,"trTime":"15:56:35","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-32-2011-07-27","date":"2011-07-27","displayDate":"27/07/2011","year":2011,"month":7,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110704448","description":"Chi luong ky 1 Tháng 07 Năm 2011","debit":0,"credit":2642913,"balance":9771275,"beforeBalance":7128362,"trTime":"16:01:23","category":"Lương","isUnclear":false},{"id":"ipcas-2011-33-2011-07-30","date":"2011-07-30","displayDate":"30/07/2011","year":2011,"month":7,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-1","description":"Lãi tiền gửi (W100)","debit":0,"credit":15300,"balance":5686575,"beforeBalance":5671275,"trTime":"01:57:25","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-34-2011-08-03","date":"2011-08-03","displayDate":"03/08/2011","year":2011,"month":8,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110804622","description":"Chi luong ky 2 Tháng 07 Năm 2011","debit":0,"credit":2610000,"balance":7456575,"beforeBalance":4846575,"trTime":"10:50:54","category":"Lương","isUnclear":false},{"id":"ipcas-2011-35-2011-08-09","date":"2011-08-09","displayDate":"09/08/2011","year":2011,"month":8,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702207000530","description":"LE VAN THANG TRA TIEN VAY","debit":0,"credit":190000,"balance":8578359,"beforeBalance":8388359,"trTime":"09:01:27","category":"Chuyển khoản & Thanh toán","isUnclear":true,"unclearReason":"Giao dịch cá nhân trả tiền vay, cần xác nhận nhóm Tag","suggestion":{"suggestedCategory":"Chuyển khoản & Thanh toán","reason":"Nội dung \"TRA TIEN VAY\" từ cá nhân → Đề xuất giữ ở \"Chuyển khoản & Thanh toán\" hoặc chuyển sang \"Khác\"","extractedKeyword":"tra tien vay"}},{"id":"ipcas-2011-36-2011-08-13","date":"2011-08-13","displayDate":"13/08/2011","year":2011,"month":8,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110801-20110831)","debit":5000,"credit":0,"balance":7173359,"beforeBalance":7178359,"trTime":"05:31:08","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-37-2011-08-18","date":"2011-08-18","displayDate":"18/08/2011","year":2011,"month":8,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : THUONG 2.9.2011","debit":0,"credit":4740800,"balance":10814159,"beforeBalance":6073359,"trTime":"17:26:40","category":"Thưởng & Phụ cấp","isUnclear":false},{"id":"ipcas-2011-38-2011-08-26","date":"2011-08-26","displayDate":"26/08/2011","year":2011,"month":8,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110805142","description":"Chi an ca Tháng 08 Năm 2011","debit":0,"credit":593043,"balance":9107202,"beforeBalance":8514159,"trTime":"17:01:25","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-39-2011-08-26","date":"2011-08-26","displayDate":"26/08/2011","year":2011,"month":8,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110805192","description":"Chi luong ky 1 Tháng 08 Năm 2011","debit":0,"credit":2642913,"balance":11750115,"beforeBalance":9107202,"trTime":"17:05:20","category":"Lương","isUnclear":false},{"id":"ipcas-2011-40-2011-08-31","date":"2011-08-31","displayDate":"31/08/2011","year":2011,"month":8,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-2","description":"Lãi tiền gửi (W100)","debit":0,"credit":23400,"balance":10203515,"beforeBalance":10180115,"trTime":"01:30:54","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-41-2011-09-01","date":"2011-09-01","displayDate":"01/09/2011","year":2011,"month":9,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110905334","description":"Chi luong ky 2 Tháng 08 Năm 2011","debit":0,"credit":2610000,"balance":12813515,"beforeBalance":10203515,"trTime":"10:45:08","category":"Lương","isUnclear":false},{"id":"ipcas-2011-42-2011-09-16","date":"2011-09-16","displayDate":"16/09/2011","year":2011,"month":9,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20110901-20110930)","debit":5000,"credit":0,"balance":11255844,"beforeBalance":11260844,"trTime":"04:15:55","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-43-2011-09-27","date":"2011-09-27","displayDate":"27/09/2011","year":2011,"month":9,"sheetName":"2011","trcd":"X101","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702PAR110905809","description":"Chi luong ky 1 Tháng 09 Năm 2011","debit":0,"credit":2642913,"balance":5808757,"beforeBalance":3165844,"trTime":"16:06:13","category":"Lương","isUnclear":false},{"id":"ipcas-2011-44-2011-09-27","date":"2011-09-27","displayDate":"27/09/2011","year":2011,"month":9,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR110905810","description":"Chi an ca Tháng 09 Năm 2011","debit":0,"credit":620000,"balance":6428757,"beforeBalance":5808757,"trTime":"16:06:14","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-45-2011-09-30","date":"2011-09-30","displayDate":"30/09/2011","year":2011,"month":9,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-3","description":"Lãi tiền gửi (W100)","debit":0,"credit":24300,"balance":4613057,"beforeBalance":4588757,"trTime":"04:06:08","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-46-2011-10-06","date":"2011-10-06","displayDate":"06/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111006050","description":"Chi luong ky 2 Tháng 09 Năm 2011","debit":0,"credit":2610000,"balance":5883057,"beforeBalance":3273057,"trTime":"16:48:55","category":"Lương","isUnclear":false},{"id":"ipcas-2011-47-2011-10-07","date":"2011-10-07","displayDate":"07/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702207000191","description":"Lê Mai Uyên Phương","debit":0,"credit":100000,"balance":5733057,"beforeBalance":5633057,"trTime":"13:42:39","category":"Chuyển khoản & Thanh toán","isUnclear":true,"unclearReason":"Nội dung chỉ ghi tên người, không ghi mục đích giao dịch","suggestion":{"suggestedCategory":"Chuyển khoản & Thanh toán","reason":"Giao dịch chỉ hiển thị tên cá nhân (\"Lê Mai Uyên Phương\") không kèm nội dung → Đề xuất gán Tag \"Chuyển khoản & Thanh toán\"","extractedKeyword":"lê mai uyên phương"}},{"id":"ipcas-2011-48-2011-10-13","date":"2011-10-13","displayDate":"13/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : NGOAI GIO Q3/2011","debit":0,"credit":3466000,"balance":6679057,"beforeBalance":3213057,"trTime":"09:33:51","category":"Ngoài giờ","isUnclear":false},{"id":"ipcas-2011-49-2011-10-14","date":"2011-10-14","displayDate":"14/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20111001 - 20111031)","debit":5000,"credit":0,"balance":3674057,"beforeBalance":3679057,"trTime":"01:21:26","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-50-2011-10-27","date":"2011-10-27","displayDate":"27/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111006366","description":"Chi an ca Tháng 10 Năm 2011","debit":0,"credit":620000,"balance":-762493,"beforeBalance":-1382493,"trTime":"15:55:33","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-51-2011-10-27","date":"2011-10-27","displayDate":"27/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111006415","description":"Chi luong ky 1 Tháng 10 Năm 2011","debit":0,"credit":4000113,"balance":3237620,"beforeBalance":-762493,"trTime":"15:59:32","category":"Lương","isUnclear":false},{"id":"ipcas-2011-52-2011-10-31","date":"2011-10-31","displayDate":"31/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-3","description":"Lãi tiền gửi (W100)","debit":0,"credit":6300,"balance":-1596080,"beforeBalance":-1602380,"trTime":"00:56:26","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-53-2011-10-31","date":"2011-10-31","displayDate":"31/10/2011","year":2011,"month":10,"sheetName":"2011","trcd":"W200","trcdnm":"Lãi thấu chi","refNo":"SEQ-4","description":"Lãi thấu chi (W200)","debit":5400,"credit":0,"balance":-1601480,"beforeBalance":-1596080,"trTime":"00:56:27","category":"Lãi thấu chi","isUnclear":false},{"id":"ipcas-2011-54-2011-11-02","date":"2011-11-02","displayDate":"02/11/2011","year":2011,"month":11,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111106554","description":"Chi luong ky 2 Tháng 10 Năm 2011","debit":0,"credit":3480000,"balance":758520,"beforeBalance":-2721480,"trTime":"16:24:58","category":"Lương","isUnclear":false},{"id":"ipcas-2011-55-2011-11-03","date":"2011-11-03","displayDate":"03/11/2011","year":2011,"month":11,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : TRUY LINH V2:DG800000","debit":0,"credit":4802400,"balance":5560920,"beforeBalance":758520,"trTime":"10:41:06","category":"Lương","isUnclear":true,"unclearReason":"Nội dung ghi mã viết tắt \"TRUY LINH V2:DG800000\"","suggestion":{"suggestedCategory":"Lương","reason":"Khoản truy lĩnh lương V2 theo đơn giá (TRUY LINH V2) → Đề xuất xác nhận Tag \"Lương\"","extractedKeyword":"truy linh"}},{"id":"ipcas-2011-56-2011-11-17","date":"2011-11-17","displayDate":"17/11/2011","year":2011,"month":11,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20111101 - 20111130)","debit":5000,"credit":0,"balance":3665370,"beforeBalance":3670370,"trTime":"04:31:04","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-57-2011-11-25","date":"2011-11-25","displayDate":"25/11/2011","year":2011,"month":11,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111106928","description":"Chi an ca Tháng 11 Năm 2011","debit":0,"credit":620000,"balance":3395370,"beforeBalance":2775370,"trTime":"16:15:32","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-58-2011-11-25","date":"2011-11-25","displayDate":"25/11/2011","year":2011,"month":11,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111106978","description":"Chi luong ky 1 Tháng 11 Năm 2011","debit":0,"credit":4000113,"balance":7395483,"beforeBalance":3395370,"trTime":"16:18:00","category":"Lương","isUnclear":false},{"id":"ipcas-2011-59-2011-11-30","date":"2011-11-30","displayDate":"30/11/2011","year":2011,"month":11,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-3","description":"Lãi tiền gửi (W100)","debit":0,"credit":11800,"balance":5607283,"beforeBalance":5595483,"trTime":"01:22:00","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-60-2011-11-30","date":"2011-11-30","displayDate":"30/11/2011","year":2011,"month":11,"sheetName":"2011","trcd":"W200","trcdnm":"Lãi thấu chi","refNo":"SEQ-4","description":"Lãi thấu chi (W200)","debit":1300,"credit":0,"balance":5605983,"beforeBalance":5607283,"trTime":"01:22:00","category":"Lãi thấu chi","isUnclear":false},{"id":"ipcas-2011-61-2011-12-02","date":"2011-12-02","displayDate":"02/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111207126","description":"Chi luong ky 2 Tháng 11 Năm 2011","debit":0,"credit":3480000,"balance":8337854,"beforeBalance":4857854,"trTime":"10:11:22","category":"Lương","isUnclear":false},{"id":"ipcas-2011-62-2011-12-14","date":"2011-12-14","displayDate":"14/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"X201","trcdnm":"Rút tiền (tiền gửi KKH)","refNo":"4702207000576","description":"Fee for SMS (20111201 - 20111231)","debit":5000,"credit":0,"balance":3012854,"beforeBalance":3017854,"trTime":"03:50:16","category":"Phí dịch vụ","isUnclear":false},{"id":"ipcas-2011-63-2011-12-20","date":"2011-12-20","displayDate":"20/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : BSL TDL-HAPPY NEW YEAR","debit":0,"credit":7008100,"balance":7020954,"beforeBalance":12854,"trTime":"17:27:36","category":"Thưởng & Phụ cấp","isUnclear":false},{"id":"ipcas-2011-64-2011-12-26","date":"2011-12-26","displayDate":"26/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111207583","description":"Chi an ca Tháng 12 Năm 2011","debit":0,"credit":620000,"balance":-838637,"beforeBalance":-1458637,"trTime":"10:48:02","category":"Ăn ca","isUnclear":false},{"id":"ipcas-2011-65-2011-12-26","date":"2011-12-26","displayDate":"26/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702PAR111207632","description":"Chi luong ky 1 Tháng 12 Năm 2011","debit":0,"credit":4000113,"balance":3161476,"beforeBalance":-838637,"trTime":"10:50:01","category":"Lương","isUnclear":false},{"id":"ipcas-2011-66-2011-12-30","date":"2011-12-30","displayDate":"30/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"X101","trcdnm":"Tiền gửi không kỳ hạn","refNo":"4702201001882","description":"C/C Transfer From: #4702201001882 : NGOAI GIO Q4/11","debit":0,"credit":4523000,"balance":7074476,"beforeBalance":2551476,"trTime":"09:23:36","category":"Ngoài giờ","isUnclear":false},{"id":"ipcas-2011-67-2011-12-31","date":"2011-12-31","displayDate":"31/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"W100","trcdnm":"Lãi tiền gửi","refNo":"SEQ-8","description":"Lãi tiền gửi (W100)","debit":0,"credit":6400,"balance":1330876,"beforeBalance":1324476,"trTime":"11:54:39","category":"Lãi tiền gửi","isUnclear":false},{"id":"ipcas-2011-68-2011-12-31","date":"2011-12-31","displayDate":"31/12/2011","year":2011,"month":12,"sheetName":"2011","trcd":"W200","trcdnm":"Lãi thấu chi","refNo":"SEQ-9","description":"Lãi thấu chi (W200)","debit":900,"credit":0,"balance":1329976,"beforeBalance":1330876,"trTime":"11:54:39","category":"Lãi thấu chi","isUnclear":false}],"securityConfig":{"enabled":false},"exportedAt":"12:54:29 2/12/2026"}</script>
   <script>
     const ALL_CATEGORIES = [
       'Lương',
@@ -1280,12 +1318,100 @@
 
     function saveState() {
       try {
+        const sanitizedSec = { ...(securityConfig || { enabled: false }) };
+        delete sanitizedSec.pinFallback;
         localStorage.setItem(STORAGE_PREFIX + 'tx', JSON.stringify(transactions));
         localStorage.setItem(STORAGE_PREFIX + 'rules', JSON.stringify(rules));
         localStorage.setItem(STORAGE_PREFIX + 'meta', JSON.stringify(metadata));
-        localStorage.setItem(STORAGE_PREFIX + 'sec', JSON.stringify(securityConfig));
+        localStorage.setItem(STORAGE_PREFIX + 'sec', JSON.stringify(sanitizedSec));
       } catch (e) {}
     }
+
+    function bufToB64Url(buf) {
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function b64UrlToBuf(b64) {
+      const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+      const norm = (b64 + pad).replace(/-/g, '+').replace(/_/g, '/');
+      const raw = atob(norm);
+      const out = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out.buffer;
+    }
+
+    function ctEqual(a, b) {
+      let diff = a.length ^ b.length;
+      const len = Math.min(a.length, b.length);
+      for (let i = 0; i < len; i++) diff |= a[i] ^ b[i];
+      return diff === 0;
+    }
+
+    async function hashPinPBKDF2(pin, existingSaltB64, iters) {
+      const iterations = iters || 210000;
+      const salt = existingSaltB64 ? new Uint8Array(b64UrlToBuf(existingSaltB64)) : crypto.getRandomValues(new Uint8Array(16));
+      const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin.trim()), 'PBKDF2', false, ['deriveBits']);
+      const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, key, 256);
+      return { pinHash: bufToB64Url(bits), pinSalt: bufToB64Url(salt.buffer), pinIterations: iterations };
+    }
+
+    async function verifyPinPBKDF2(pin, cfg) {
+      const cleaned = String(pin || '').trim();
+      if (!cleaned || !cfg || !cfg.pinHash || !cfg.pinSalt) return false;
+      try {
+        const derived = await hashPinPBKDF2(cleaned, cfg.pinSalt, cfg.pinIterations || 210000);
+        return ctEqual(new Uint8Array(b64UrlToBuf(cfg.pinHash)), new Uint8Array(b64UrlToBuf(derived.pinHash)));
+      } catch (e) {
+        return false;
+      }
+    }
+
+    let failedPinAttempts = 0;
+    let pinLockoutUntil = 0;
+
+    function toggleLoadMenu(e) {
+      if (e) e.stopPropagation();
+      closeLockMenu();
+      const menu = document.getElementById('load-dropdown-menu');
+      if (menu) menu.classList.toggle('hidden');
+    }
+
+    function closeLoadMenu() {
+      const menu = document.getElementById('load-dropdown-menu');
+      if (menu) menu.classList.add('hidden');
+    }
+
+    function handleHeaderLockClick(e) {
+      if (e) e.stopPropagation();
+      closeLoadMenu();
+      if (securityConfig.enabled || securityConfig.credentialId || securityConfig.pinHash) {
+        const menu = document.getElementById('lock-dropdown-menu');
+        if (menu) menu.classList.toggle('hidden');
+      } else {
+        switchSection('security');
+      }
+    }
+
+    function closeLockMenu() {
+      const menu = document.getElementById('lock-dropdown-menu');
+      if (menu) menu.classList.add('hidden');
+    }
+
+    document.addEventListener('click', function (e) {
+      const wrap = document.getElementById('load-dropdown-wrap');
+      const menu = document.getElementById('load-dropdown-menu');
+      if (wrap && menu && !wrap.contains(e.target)) {
+        menu.classList.add('hidden');
+      }
+      const lWrap = document.getElementById('lock-dropdown-wrap');
+      const lMenu = document.getElementById('lock-dropdown-menu');
+      if (lWrap && lMenu && !lWrap.contains(e.target)) {
+        lMenu.classList.add('hidden');
+      }
+    });
 
     function fmtVND(n) {
       return new Intl.NumberFormat('vi-VN').format(Math.round(n || 0)) + ' ₫';
@@ -1320,8 +1446,9 @@
 
     function switchSection(sec) {
       activeSection = sec;
-      ['overview', 'ledger', 'unclear', 'rules', 'security'].forEach(s => {
+      ['overview', 'ledger', 'rules', 'security'].forEach(s => {
         const el = document.getElementById('sec-' + s);
+        if (!el) return;
         if (s === sec) {
           el.classList.remove('hidden');
           // Re-trigger smooth entrance animation
@@ -1356,9 +1483,6 @@
 
     function setCategory(cat) {
       selectedCategory = cat;
-      if (cat === 'UNCLEAR' && activeSection !== 'unclear' && activeSection !== 'ledger') {
-        switchSection('unclear');
-      }
       renderAll();
     }
 
@@ -1451,43 +1575,6 @@
       saveState();
       renderAll();
       showToast('Đã đổi #Tag thành "' + newCat + '".');
-    }
-
-    function acceptSingleSuggestion(txId, saveKw) {
-      const target = transactions.find(t => t.id === txId);
-      if (!target) return;
-      const cat = (target.suggestion && target.suggestion.suggestedCategory) ? target.suggestion.suggestedCategory : target.category;
-      const kw = (target.suggestion && target.suggestion.extractedKeyword) ? target.suggestion.extractedKeyword.trim().toLowerCase() : '';
-
-      if (saveKw && kw) {
-        rules = rules.map(r => {
-          if (r.category !== cat) return r;
-          if (r.keywords.includes(kw)) return r;
-          return { ...r, keywords: [...r.keywords, kw] };
-        });
-      }
-
-      transactions = transactions.map(t => {
-        if (t.id === txId || (saveKw && kw && t.description.toLowerCase().includes(kw))) {
-          return { ...t, category: cat, isUnclear: false, manualOverride: true };
-        }
-        return t;
-      });
-
-      saveState();
-      renderAll();
-      showToast(saveKw && kw ? ('Đã gán #Tag "' + cat + '" và thêm từ khóa "' + kw + '" vào bộ quy tắc tự động.') : ('Đã xác nhận gán #Tag "' + cat + '" cho giao dịch.'));
-    }
-
-    function acceptAllSuggestions() {
-      transactions = transactions.map(t => {
-        if (!t.isUnclear) return t;
-        const cat = (t.suggestion && t.suggestion.suggestedCategory) ? t.suggestion.suggestedCategory : t.category;
-        return { ...t, category: cat, isUnclear: false, manualOverride: true };
-      });
-      saveState();
-      renderAll();
-      showToast('Đã áp dụng toàn bộ đề xuất #Tag cho các giao dịch chưa rõ.');
     }
 
     function addRuleKeyword(ruleId) {
@@ -1714,22 +1801,26 @@
       }
     }
 
-    // SECURITY & BIOMETRICS (Face ID / Passkey / PIN)
+    // SECURITY & BIOMETRICS (WebAuthn + PBKDF2-SHA256)
     function lockScreenNow() {
       const errEl = document.getElementById('lock-error');
       errEl.classList.add('hidden');
       document.getElementById('lock-pin-input').value = '';
       document.getElementById('unlock-bio-label').textContent = 'Mở khóa bằng ' + (securityConfig.registeredDeviceLabel || detectDeviceName());
+      const pinSec = document.getElementById('lock-pin-section');
+      if (pinSec) pinSec.classList.toggle('hidden', !securityConfig.pinHash);
       document.getElementById('lock-overlay').classList.remove('hidden');
     }
 
-    async function registerDeviceBiometrics() {
+    async function registerDeviceBiometrics(mode) {
       const msgEl = document.getElementById('sec-status-msg');
       msgEl.classList.add('hidden');
-      const devLabel = detectDeviceName();
+      const authMode = mode || 'platform';
+      const devLabel = authMode === 'any' ? 'Passkey đa thiết bị (iPhone / iPad / QR)' : detectDeviceName();
+      const host = window.location.hostname || '';
       try {
         if (!window.PublicKeyCredential || !navigator.credentials) {
-          msgEl.textContent = 'Trình duyệt hiện tại không hỗ trợ gọi WebAuthn trực tiếp. Bạn hãy lưu mã PIN dự phòng ở khung bên cạnh.';
+          msgEl.textContent = 'Trình duyệt hiện tại không hỗ trợ gọi WebAuthn trực tiếp. Bạn hãy đặt mã PIN cá nhân (băm PBKDF2-SHA256) ở khung bên cạnh.';
           msgEl.classList.remove('hidden');
           return;
         }
@@ -1737,25 +1828,37 @@
         crypto.getRandomValues(challenge);
         const userId = new Uint8Array(16);
         crypto.getRandomValues(userId);
+        const authSelection = authMode === 'platform'
+          ? { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'required', requireResidentKey: true }
+          : { userVerification: 'required', residentKey: 'required', requireResidentKey: true };
         const cred = await navigator.credentials.create({
           publicKey: {
             challenge,
-            rp: { name: 'SAO KÊ' },
-            user: { id: userId, name: 'saoke-mobile', displayName: 'Chủ sổ sao kê' },
+            rp: { name: 'SAO KÊ', id: host || undefined },
+            user: { id: userId, name: 'saoke-' + (host || 'mobile'), displayName: 'SAO KÊ (' + (host || 'Tài khoản') + ')' },
             pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
-            timeout: 60000
+            authenticatorSelection: authSelection,
+            timeout: 90000
           }
         });
         if (cred) {
           securityConfig.enabled = true;
           securityConfig.registeredDeviceLabel = devLabel;
+          const draft = (document.getElementById('cfg-pin-input').value || '').trim();
+          if (draft.length >= 4) {
+            const hashed = await hashPinPBKDF2(draft);
+            securityConfig.pinHash = hashed.pinHash;
+            securityConfig.pinSalt = hashed.pinSalt;
+            securityConfig.pinIterations = hashed.pinIterations;
+            document.getElementById('cfg-pin-input').value = '';
+          }
+          delete securityConfig.pinFallback;
           saveState();
           renderSecurityPanel();
-          showToast('Đã kích hoạt đăng nhập bằng ' + devLabel + ' thành công.');
+          showToast('Đã lưu Passkey thành công cho "' + (host || 'thiết bị này') + '" (' + devLabel + ').');
         }
       } catch (e) {
-        msgEl.textContent = 'Trình duyệt hiện tại chặn hộp thoại Passkey trong khung nhúng hoặc đường dẫn cục bộ. Bạn có thể lưu mã PIN dự phòng bên cạnh để khóa & mở khóa nhanh.';
+        msgEl.textContent = 'Trình duyệt hiện tại chặn hộp thoại Passkey trong khung nhúng hoặc đường dẫn cục bộ. Bạn có thể tự đặt mã PIN cá nhân bên cạnh để khóa & mở khóa nhanh.';
         msgEl.classList.remove('hidden');
       }
     }
@@ -1763,6 +1866,7 @@
     async function unlockWithBiometrics() {
       const errEl = document.getElementById('lock-error');
       errEl.classList.add('hidden');
+      const host = window.location.hostname || '';
       try {
         if (!window.PublicKeyCredential || !navigator.credentials) {
           throw new Error('WebAuthn unavailable');
@@ -1770,72 +1874,115 @@
         const challenge = new Uint8Array(32);
         crypto.getRandomValues(challenge);
         const assertion = await navigator.credentials.get({
-          publicKey: { challenge, userVerification: 'required', timeout: 60000 }
+          publicKey: { challenge, rpId: host || undefined, userVerification: 'required', timeout: 90000 }
         });
         if (assertion) {
+          failedPinAttempts = 0;
+          pinLockoutUntil = 0;
           document.getElementById('lock-overlay').classList.add('hidden');
           showToast('Đã xác thực sinh trắc học thành công.');
         }
       } catch (e) {
-        errEl.textContent = 'Không thể xác thực Face ID / Passkey trực tiếp. Vui lòng nhập mã PIN dự phòng bên dưới.';
+        errEl.textContent = 'Chưa tìm thấy Passkey đã lưu cho "' + (host || 'trang này') + '" trên thiết bị vừa chọn. Hãy nhập mã PIN cá nhân bên dưới để mở hoặc kiểm tra lại Passkey.';
         errEl.classList.remove('hidden');
       }
     }
 
-    function unlockWithPin() {
-      const val = (document.getElementById('lock-pin-input').value || '').trim();
-      const expected = (securityConfig.pinFallback || '').trim();
-      if ((expected && val === expected) || (!expected && val.length >= 4)) {
-        document.getElementById('lock-overlay').classList.add('hidden');
-      } else {
-        const errEl = document.getElementById('lock-error');
-        errEl.textContent = 'Mã PIN không chính xác. Vui lòng kiểm tra lại.';
+    async function unlockWithPin() {
+      const errEl = document.getElementById('lock-error');
+      const now = Date.now();
+      if (pinLockoutUntil > now) {
+        const waitSec = Math.ceil((pinLockoutUntil - now) / 1000);
+        errEl.textContent = 'Nhập sai quá nhiều lần. Vui lòng thử lại sau ' + waitSec + ' giây.';
         errEl.classList.remove('hidden');
-      }
-    }
-
-    function savePinConfiguration() {
-      const val = (document.getElementById('cfg-pin-input').value || '').trim();
-      if (!val) {
-        showToast('Vui lòng nhập mã PIN dự phòng (4 - 6 chữ số) trước khi lưu.');
         return;
       }
-      securityConfig.pinFallback = val;
-      securityConfig.enabled = true;
-      securityConfig.registeredDeviceLabel = securityConfig.registeredDeviceLabel || detectDeviceName();
-      saveState();
-      renderSecurityPanel();
-      showToast('Đã bật bảo mật khóa sao kê (hỗ trợ Face ID / Passkey & mã PIN dự phòng).');
+
+      const val = (document.getElementById('lock-pin-input').value || '').trim();
+      const ok = await verifyPinPBKDF2(val, securityConfig);
+      if (ok) {
+        failedPinAttempts = 0;
+        pinLockoutUntil = 0;
+        document.getElementById('lock-pin-input').value = '';
+        errEl.classList.add('hidden');
+        document.getElementById('lock-overlay').classList.add('hidden');
+      } else {
+        failedPinAttempts += 1;
+        if (failedPinAttempts >= 5) {
+          pinLockoutUntil = Date.now() + 30000;
+          failedPinAttempts = 0;
+          errEl.textContent = 'Đã nhập sai 5 lần liên tiếp. Tạm khóa thử mã PIN trong 30 giây.';
+        } else {
+          errEl.textContent = 'Mã PIN không chính xác (' + failedPinAttempts + '/5 lần thử).';
+        }
+        errEl.classList.remove('hidden');
+      }
     }
 
-    function toggleAutoLock() {
-      securityConfig.enabled = !securityConfig.enabled;
-      if (securityConfig.enabled && !securityConfig.pinFallback) {
-        securityConfig.pinFallback = '2025';
+    async function savePinConfiguration() {
+      const val = (document.getElementById('cfg-pin-input').value || '').trim();
+      if (val.length < 4) {
+        showToast('Vui lòng tự đặt mã PIN tối thiểu 4 ký tự/chữ số trước khi lưu.');
+        return;
       }
+      const hashed = await hashPinPBKDF2(val);
+      securityConfig.pinHash = hashed.pinHash;
+      securityConfig.pinSalt = hashed.pinSalt;
+      securityConfig.pinIterations = hashed.pinIterations;
+      delete securityConfig.pinFallback;
+      securityConfig.enabled = true;
+      securityConfig.registeredDeviceLabel = securityConfig.registeredDeviceLabel || detectDeviceName();
+      document.getElementById('cfg-pin-input').value = '';
       saveState();
       renderSecurityPanel();
-      showToast(securityConfig.enabled ? 'Đã bật yêu cầu đăng nhập Face ID / Passkey khi mở sao kê.' : 'Đã tắt yêu cầu đăng nhập tự động khi mở sao kê.');
+      showToast('Đã mã hóa mã PIN bằng PBKDF2-SHA256 và bật khóa sao kê.');
+    }
+
+    async function toggleAutoLock() {
+      if (!securityConfig.enabled) {
+        const draft = (document.getElementById('cfg-pin-input').value || '').trim();
+        if (!securityConfig.credentialId && !securityConfig.pinHash && draft.length < 4) {
+          showToast('Vui lòng tự đặt mã PIN tối thiểu 4 ký tự hoặc đăng ký Passkey trước khi bật khóa.');
+          return;
+        }
+        if (draft.length >= 4) {
+          const hashed = await hashPinPBKDF2(draft);
+          securityConfig.pinHash = hashed.pinHash;
+          securityConfig.pinSalt = hashed.pinSalt;
+          securityConfig.pinIterations = hashed.pinIterations;
+          document.getElementById('cfg-pin-input').value = '';
+        }
+        securityConfig.enabled = true;
+      } else {
+        securityConfig.enabled = false;
+      }
+      delete securityConfig.pinFallback;
+      saveState();
+      renderSecurityPanel();
+      showToast(securityConfig.enabled ? 'Đã bật yêu cầu bảo mật khi mở sao kê.' : 'Đã tắt yêu cầu đăng nhập tự động khi mở sao kê.');
     }
 
     function renderSecurityPanel() {
       const devLabel = securityConfig.registeredDeviceLabel || detectDeviceName();
       document.getElementById('sec-device-title').textContent = 'Đăng ký ' + devLabel;
-      document.getElementById('cfg-pin-input').value = securityConfig.pinFallback || '';
+      const pinInput = document.getElementById('cfg-pin-input');
+      pinInput.value = '';
+      pinInput.placeholder = securityConfig.pinHash ? 'Nhập mã PIN mới để đổi...' : 'Nhập mã PIN tự chọn (4 - 8 số)';
       document.getElementById('cfg-autolock-status').textContent = securityConfig.enabled
         ? 'Đang bật tự động khóa khi mở trang'
         : 'Đang tắt tự động khóa';
       document.getElementById('cfg-autolock-btn').textContent = securityConfig.enabled ? 'Tắt khóa' : 'Bật khóa tự động';
-      document.getElementById('toolbar-lock-label').textContent = securityConfig.enabled ? 'Khóa Face ID / Passkey' : 'Cài Face ID / Passkey';
     }
 
     // SELF-EXPORT UPDATED HTML
     function exportSelfUpdatedHtml() {
+      const sanitizedSec = { ...(securityConfig || { enabled: false }) };
+      delete sanitizedSec.pinFallback;
       const updatedPayload = JSON.stringify({
         metadata,
         rules,
         transactions,
-        securityConfig,
+        securityConfig: sanitizedSec,
         exportedAt: new Date().toLocaleString('vi-VN')
       }).replace(/<\//g, '<\\/');
 
@@ -1861,15 +2008,6 @@
       const months = Array.from(new Set(
         transactions.filter(t => selectedYear === 'ALL' || Number(t.year) === Number(selectedYear)).map(t => t.month)
       )).sort((a, b) => a - b);
-      const unclearList = transactions.filter(t => t.isUnclear);
-
-      // Update Header & Toolbar counts
-      document.getElementById('dnav-unclear-count').textContent = unclearList.length;
-      document.getElementById('mnav-unclear-count').textContent = unclearList.length;
-      document.getElementById('meta-period').textContent = metadata.statementPeriod || ('Năm ' + (years[0] || ''));
-      document.getElementById('meta-tx-count').textContent = transactions.length.toLocaleString('vi-VN') + ' giao dịch (' + years.length + ' năm)';
-      document.getElementById('meta-unclear-link').textContent = unclearList.length + ' giao dịch nội dung chưa rõ';
-      document.getElementById('single-year-hint').classList.toggle('hidden', years.length > 1);
 
       // Render Year strip
       let yearHtml = '<span style="font-size:12px;font-weight:700;color:var(--muted);margin-right:4px;">Năm:</span>';
@@ -1897,9 +2035,6 @@
       // Render #Tag strip
       let tagHtml = '<span style="font-size:12px;font-weight:700;color:var(--muted);margin-right:4px;">#Tag:</span>';
       tagHtml += '<button class="chip-btn ' + (selectedCategory === 'ALL' ? 'active-dark' : '') + '" onclick="setCategory(\'ALL\')">Tất cả (' + transactions.length + ')</button>';
-      tagHtml += '<button class="chip-btn amber ' + (selectedCategory === 'UNCLEAR' ? 'active' : '') + '" onclick="setCategory(\'UNCLEAR\')">' +
-        '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>' +
-        '<span>Nội dung không rõ / chưa xác định (' + unclearList.length + ')</span></button>';
       ALL_CATEGORIES.forEach(cat => {
         tagHtml += '<button class="chip-btn ' + (selectedCategory === cat ? 'active-dark' : '') + '" onclick="setCategory(\'' + cat + '\')">' + escapeHtml(cat) + '</button>';
       });
@@ -1910,9 +2045,7 @@
       const filtered = transactions.filter(t => {
         if (selectedYear !== 'ALL' && Number(t.year) !== Number(selectedYear)) return false;
         if (selectedMonth !== 'ALL' && Number(t.month) !== Number(selectedMonth)) return false;
-        if (selectedCategory === 'UNCLEAR') {
-          if (!t.isUnclear) return false;
-        } else if (selectedCategory !== 'ALL' && t.category !== selectedCategory) {
+        if (selectedCategory !== 'ALL' && t.category !== selectedCategory) {
           return false;
         }
         if (directionFilter === 'IN' && t.credit <= 0) return false;
@@ -1975,14 +2108,6 @@
       document.getElementById('sub-meal-ot-cnt').textContent = 'Ăn ca: +' + fmtVND(mealTotal) + ' · NG: +' + fmtVND(otTotal);
       document.getElementById('sub-fee').textContent = '-' + fmtVND(feeTotal + overdraftTotal);
       document.getElementById('sub-fee-cnt').textContent = feeCount + ' giao dịch';
-
-      // Unclear alert in Overview
-      const alertBox = document.getElementById('overview-unclear-alert');
-      alertBox.classList.toggle('hidden', unclearList.length === 0);
-      document.getElementById('overview-unclear-title').textContent =
-        'Phát hiện ' + unclearList.length + ' giao dịch có nội dung viết tắt hoặc chưa rõ ràng';
-      document.getElementById('overview-unclear-btn').textContent =
-        'Xem & duyệt đề xuất #Tag (' + unclearList.length + ')';
 
       document.getElementById('period-view-detail-link').textContent =
         'Xem chi tiết (' + filtered.length + ') →';
@@ -2066,7 +2191,6 @@
               (tx.trTime ? (' · <span class="mono">' + tx.trTime + '</span>') : '') +
               ' · <strong style="color:var(--bordeaux);">' + escapeHtml(tx.category) + '</strong> · ' +
               '<span class="mono">' + escapeHtml(tx.trcd || '') + '</span>' +
-              (tx.isUnclear ? ' · <span style="color:var(--amber);font-weight:700;">Cần rà soát #Tag</span>' : '') +
             '</div>' +
           '</div>' +
           '<div style="text-align:right;flex-shrink:0;">' +
@@ -2089,7 +2213,6 @@
           '<td><div class="mono" style="font-weight:600;">' + escapeHtml(tx.trcd || '') + '</div><div style="font-size:11px;color:var(--muted);">' + escapeHtml(tx.trcdnm || '') + '</div></td>' +
           '<td style="white-space:normal;min-width:220px;max-width:390px;font-weight:500;">' +
             escapeHtml(tx.description) +
-            (tx.isUnclear && tx.suggestion ? ('<div style="font-size:11.5px;color:var(--amber);margin-top:3px;">Đề xuất: <strong>' + escapeHtml(tx.suggestion.suggestedCategory) + '</strong> (' + escapeHtml(tx.suggestion.reason) + ')</div>') : '') +
           '</td>' +
           '<td><select class="tag-select" onchange="changeTxCategory(\'' + tx.id + '\', this.value)">' + optionsHtml + '</select></td>' +
           '<td class="mono text-right text-crimson">' + (tx.debit > 0 ? ('-' + fmtVND(tx.debit)) : '—') + '</td>' +
@@ -2098,47 +2221,6 @@
           '<td class="mono text-right" style="font-weight:700;">' + fmtVND(tx.balance) + '</td>' +
         '</tr>';
       }).join('');
-
-      // Section 3: Unclear Transactions
-      document.getElementById('unclear-header-title').textContent =
-        'Giao dịch có nội dung không rõ ràng & đề xuất phân loại #Tag (' + unclearList.length + ')';
-      document.getElementById('btn-accept-all-unclear').classList.toggle('hidden', unclearList.length === 0);
-      document.getElementById('btn-accept-all-label').textContent =
-        'Chấp nhận tất cả đề xuất (' + unclearList.length + ')';
-
-      if (unclearList.length === 0) {
-        document.getElementById('unclear-list-container').innerHTML =
-          '<div style="padding:36px;text-align:center;color:var(--muted);font-weight:600;">Tất cả giao dịch đã được phân loại #Tag rõ ràng.</div>';
-      } else {
-        document.getElementById('unclear-list-container').innerHTML = unclearList.map(tx => {
-          const isCredit = tx.credit > 0;
-          const sugCat = tx.suggestion ? tx.suggestion.suggestedCategory : tx.category;
-          const kw = tx.suggestion && tx.suggestion.extractedKeyword ? tx.suggestion.extractedKeyword : '';
-          const optionsHtml = ALL_CATEGORIES.map(c =>
-            '<option value="' + escapeHtml(c) + '" ' + (tx.category === c ? 'selected' : '') + '>Chọn: ' + escapeHtml(c) + '</option>'
-          ).join('');
-
-          return '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:16px 12px;">' +
-            '<div style="max-width:740px;">' +
-              '<div style="font-size:12px;color:var(--muted);">' +
-                '<span class="mono" style="font-weight:700;color:var(--text);">' + tx.displayDate + '</span> · ' +
-                '<span class="mono">' + escapeHtml(tx.trcd || '') + '</span> · ' +
-                '<span class="mono ' + (isCredit ? 'text-green' : 'text-crimson') + '" style="font-weight:700;">' +
-                  (isCredit ? ('+' + fmtVND(tx.credit)) : ('-' + fmtVND(tx.debit))) +
-                '</span> · #Tag hiện tại: <strong>' + escapeHtml(tx.category) + '</strong>' +
-              '</div>' +
-              '<div style="font-size:15px;font-weight:700;margin-top:4px;">' + escapeHtml(tx.description) + '</div>' +
-              (tx.unclearReason ? ('<div style="font-size:12px;color:var(--amber);margin-top:3px;">Lý do cần rà soát: ' + escapeHtml(tx.unclearReason) + '</div>') : '') +
-              (tx.suggestion ? ('<div style="font-size:13px;margin-top:4px;">Đề xuất phân loại: <strong style="color:var(--bordeaux);">' + escapeHtml(sugCat) + '</strong> — ' + escapeHtml(tx.suggestion.reason) + '</div>') : '') +
-            '</div>' +
-            '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
-              '<button class="btn btn-primary" style="min-height:36px;padding:7px 13px;font-size:12px;" onclick="acceptSingleSuggestion(\'' + tx.id + '\', false)">Gán "' + escapeHtml(sugCat) + '"</button>' +
-              (kw ? ('<button class="btn btn-dark" style="min-height:36px;padding:7px 13px;font-size:12px;" onclick="acceptSingleSuggestion(\'' + tx.id + '\', true)">Gán & lưu từ khóa "' + escapeHtml(kw) + '"</button>') : '') +
-              '<select class="tag-select" onchange="changeTxCategory(\'' + tx.id + '\', this.value)">' + optionsHtml + '</select>' +
-            '</div>' +
-          '</div>';
-        }).join('');
-      }
 
       // Section 4: #Tag Rules Grid
       document.getElementById('rules-grid-container').innerHTML = rules.map(r => {
@@ -2168,10 +2250,23 @@
     }
 
     // Boot application
-    if (securityConfig && securityConfig.enabled) {
-      lockScreenNow();
-    }
-    renderAll();
+    (async function bootApp() {
+      if (securityConfig && securityConfig.pinFallback) {
+        const legacy = String(securityConfig.pinFallback).trim();
+        delete securityConfig.pinFallback;
+        if (legacy && !securityConfig.pinHash) {
+          const hashed = await hashPinPBKDF2(legacy);
+          securityConfig.pinHash = hashed.pinHash;
+          securityConfig.pinSalt = hashed.pinSalt;
+          securityConfig.pinIterations = hashed.pinIterations;
+        }
+        saveState();
+      }
+      if (securityConfig && securityConfig.enabled && (securityConfig.registeredDeviceLabel || securityConfig.pinHash)) {
+        lockScreenNow();
+      }
+      renderAll();
+    })();
   </script>
 </body>
 </html>

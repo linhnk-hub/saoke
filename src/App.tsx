@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle,
   ArrowDownRight,
   ArrowUpRight,
   Check,
+  ChevronDown,
   Filter,
   Fingerprint,
-  HelpCircle,
   KeyRound,
   Layers,
   Lock,
@@ -37,12 +36,15 @@ import {
 import { parseIpcasExcelFiles } from './utils/excelParser';
 import {
   detectDeviceAuthLabel,
+  hashPinWithSalt,
   isPlatformAuthenticatorSupported,
   loadSecurityConfig,
+  migrateLegacySecurityConfig,
   registerPasskeyOrFaceId,
   saveSecurityConfig,
   SecurityAuthConfig,
-  verifyPasskeyOrFaceId
+  verifyPasskeyOrFaceId,
+  verifyPinHash
 } from './utils/webauthnAuth';
 
 const STORAGE_KEY_TX = 'saoke_ipcas_transactions_v3';
@@ -114,12 +116,12 @@ export default function App() {
 
   // Navigation & Filters
   const [activeSection, setActiveSection] = useState<
-    'overview' | 'ledger' | 'unclear' | 'rules' | 'security'
+    'overview' | 'ledger' | 'rules' | 'security'
   >('overview');
   const [selectedYear, setSelectedYear] = useState<number | 'ALL'>('ALL');
   const [selectedMonth, setSelectedMonth] = useState<number | 'ALL'>('ALL');
   const [selectedCategory, setSelectedCategory] = useState<
-    TransactionCategory | 'ALL' | 'UNCLEAR'
+    TransactionCategory | 'ALL'
   >('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [directionFilter, setDirectionFilter] = useState<'ALL' | 'IN' | 'OUT'>('ALL');
@@ -127,22 +129,52 @@ export default function App() {
   // Upload & Notification status
   const [isParsingExcel, setIsParsingExcel] = useState<boolean>(false);
   const [appendMode, setAppendMode] = useState<boolean>(false);
+  const [loadMenuOpen, setLoadMenuOpen] = useState<boolean>(false);
+  const [lockMenuOpen, setLockMenuOpen] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const loadMenuRef = useRef<HTMLDivElement | null>(null);
+  const lockMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!loadMenuOpen && !lockMenuOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (loadMenuRef.current && !loadMenuRef.current.contains(event.target as Node)) {
+        setLoadMenuOpen(false);
+      }
+      if (lockMenuRef.current && !lockMenuRef.current.contains(event.target as Node)) {
+        setLockMenuOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setLoadMenuOpen(false);
+        setLockMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [loadMenuOpen, lockMenuOpen]);
 
   // Rule Editor State
   const [newKeywordByRule, setNewKeywordByRule] = useState<Record<string, string>>({});
 
-  // Face ID (iOS) & Passkey (PC) Authentication State
+  // Authentication State (WebAuthn + PBKDF2-SHA256 hashed PIN)
   const [securityConfig, setSecurityConfig] = useState<SecurityAuthConfig>(() =>
     loadSecurityConfig()
   );
   const [isLocked, setIsLocked] = useState<boolean>(() => {
     const cfg = loadSecurityConfig();
-    return Boolean(cfg.enabled);
+    return Boolean(cfg.enabled && (cfg.credentialId || cfg.pinHash || cfg.pinFallback));
   });
-  const [pinDraft, setPinDraft] = useState<string>(() => loadSecurityConfig().pinFallback || '');
+  const [pinDraft, setPinDraft] = useState<string>('');
   const [unlockPinInput, setUnlockPinInput] = useState<string>('');
+  const [failedPinAttempts, setFailedPinAttempts] = useState<number>(0);
+  const [pinLockoutUntil, setPinLockoutUntil] = useState<number>(0);
   const [authMessage, setAuthMessage] = useState<string | null>(null);
   const [isAuthBusy, setIsAuthBusy] = useState<boolean>(false);
   const [biometricSupported, setBiometricSupported] = useState<boolean>(true);
@@ -152,6 +184,9 @@ export default function App() {
     isPlatformAuthenticatorSupported().then((supported) => {
       setBiometricSupported(supported);
     });
+    migrateLegacySecurityConfig(loadSecurityConfig()).then((migrated) => {
+      setSecurityConfig(migrated);
+    });
   }, []);
 
   const updateSecurityConfig = (next: SecurityAuthConfig) => {
@@ -159,28 +194,43 @@ export default function App() {
     saveSecurityConfig(next);
   };
 
-  const handleRegisterFaceIdOrPasskey = async () => {
+  const handleRegisterFaceIdOrPasskey = async (mode: 'platform' | 'any' = 'platform') => {
     setIsAuthBusy(true);
     setAuthMessage(null);
-    const res = await registerPasskeyOrFaceId();
-    setIsAuthBusy(false);
+    const res = await registerPasskeyOrFaceId(mode);
 
     if (res.success && res.credentialId) {
+      let pinMeta: Pick<SecurityAuthConfig, 'pinHash' | 'pinSalt' | 'pinIterations'> = {
+        pinHash: securityConfig.pinHash,
+        pinSalt: securityConfig.pinSalt,
+        pinIterations: securityConfig.pinIterations
+      };
+      const draft = pinDraft.trim();
+      if (draft.length >= 4) {
+        pinMeta = await hashPinWithSalt(draft);
+        setPinDraft('');
+      }
       const nextCfg: SecurityAuthConfig = {
         ...securityConfig,
+        ...pinMeta,
         enabled: true,
         credentialId: res.credentialId,
-        pinFallback: pinDraft.trim() || securityConfig.pinFallback,
+        registeredRpId: res.registeredRpId,
         registeredDeviceLabel: res.deviceLabel,
         updatedAt: new Date().toLocaleString('vi-VN')
       };
+      delete nextCfg.pinFallback;
       updateSecurityConfig(nextCfg);
-      setStatusMessage(`Đã kích hoạt đăng nhập bằng ${res.deviceLabel} thành công.`);
-      setTimeout(() => setStatusMessage(null), 4000);
+      setIsAuthBusy(false);
+      setStatusMessage(
+        `Đã lưu Passkey thành công cho "${res.registeredRpId || window.location.hostname}" (${res.deviceLabel}).`
+      );
+      setTimeout(() => setStatusMessage(null), 5000);
     } else {
+      setIsAuthBusy(false);
       setAuthMessage(
         res.error ||
-          'Trình duyệt hiện tại chặn hộp thoại Passkey trong khung nhúng. Bạn có thể lưu mã PIN dự phòng hoặc mở ứng dụng ở tab độc lập để đăng ký Face ID / Passkey.'
+          'Trình duyệt hiện tại chặn hộp thoại Passkey trong khung nhúng. Bạn có thể đặt mã PIN cá nhân (băm PBKDF2-SHA256) bên cạnh để bảo vệ dữ liệu.'
       );
     }
   };
@@ -188,50 +238,81 @@ export default function App() {
   const handleUnlockWithFaceIdOrPasskey = async () => {
     setIsAuthBusy(true);
     setAuthMessage(null);
-    const res = await verifyPasskeyOrFaceId(securityConfig.credentialId);
+    const res = await verifyPasskeyOrFaceId(
+      securityConfig.credentialId,
+      securityConfig.registeredRpId
+    );
     setIsAuthBusy(false);
 
     if (res.success) {
       setIsLocked(false);
       setUnlockPinInput('');
+      setFailedPinAttempts(0);
+      setPinLockoutUntil(0);
       setAuthMessage(null);
     } else {
       setAuthMessage(
         res.error ||
-          'Không thể xác thực Face ID / Passkey. Vui lòng thử lại hoặc nhập mã PIN dự phòng bên dưới.'
+          'Không thể xác thực sinh trắc học. Vui lòng thử lại hoặc nhập mã PIN đã cài đặt bên dưới.'
       );
     }
   };
 
-  const handleUnlockWithPin = (e: React.FormEvent) => {
+  const handleUnlockWithPin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const expectedPin = (securityConfig.pinFallback || '').trim();
-    if (expectedPin && unlockPinInput.trim() === expectedPin) {
+    const now = Date.now();
+    if (pinLockoutUntil > now) {
+      const waitSec = Math.ceil((pinLockoutUntil - now) / 1000);
+      setAuthMessage(`Nhập sai quá nhiều lần. Vui lòng thử lại sau ${waitSec} giây.`);
+      return;
+    }
+
+    setIsAuthBusy(true);
+    const isValid = await verifyPinHash(unlockPinInput, securityConfig);
+    setIsAuthBusy(false);
+
+    if (isValid) {
       setIsLocked(false);
       setUnlockPinInput('');
+      setFailedPinAttempts(0);
+      setPinLockoutUntil(0);
       setAuthMessage(null);
     } else {
-      setAuthMessage('Mã PIN không chính xác. Vui lòng kiểm tra lại.');
+      const nextAttempts = failedPinAttempts + 1;
+      setFailedPinAttempts(nextAttempts);
+      if (nextAttempts >= 5) {
+        setPinLockoutUntil(Date.now() + 30000);
+        setFailedPinAttempts(0);
+        setAuthMessage('Đã nhập sai 5 lần liên tiếp. Tạm khóa thử mã PIN trong 30 giây.');
+      } else {
+        setAuthMessage(`Mã PIN không chính xác (${nextAttempts}/5 lần thử).`);
+      }
     }
   };
 
-  const handleSavePinConfig = (e: React.FormEvent) => {
+  const handleSavePinConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = pinDraft.trim();
-    if (!cleaned) {
-      setAuthMessage('Vui lòng nhập mã PIN dự phòng (4 - 6 chữ số) trước khi lưu.');
+    if (cleaned.length < 4) {
+      setAuthMessage('Vui lòng tự đặt mã PIN tối thiểu 4 ký tự/chữ số trước khi lưu.');
       return;
     }
+    setIsAuthBusy(true);
+    const hashed = await hashPinWithSalt(cleaned);
+    setIsAuthBusy(false);
+
     const nextCfg: SecurityAuthConfig = {
       ...securityConfig,
+      ...hashed,
       enabled: true,
-      pinFallback: cleaned,
       registeredDeviceLabel: securityConfig.registeredDeviceLabel || deviceAuthLabel,
       updatedAt: new Date().toLocaleString('vi-VN')
     };
+    delete nextCfg.pinFallback;
     updateSecurityConfig(nextCfg);
+    setPinDraft('');
     setAuthMessage(null);
-    setStatusMessage('Đã bật bảo mật khóa sao kê (hỗ trợ Face ID / Passkey & mã PIN dự phòng).');
+    setStatusMessage('Đã mã hóa mã PIN bằng PBKDF2-SHA256 (salt ngẫu nhiên) và bật khóa sao kê.');
     setTimeout(() => setStatusMessage(null), 4000);
   };
 
@@ -341,44 +422,6 @@ export default function App() {
     );
   };
 
-  const handleAcceptSuggestion = (tx: TransactionRecord, addToRuleKeyword: boolean = false) => {
-    const targetCategory = tx.suggestion?.suggestedCategory || tx.category;
-    const kw = tx.suggestion?.extractedKeyword?.trim().toLowerCase();
-
-    if (addToRuleKeyword && kw) {
-      const updatedRules = rules.map((r) => {
-        if (r.category !== targetCategory) return r;
-        if (r.keywords.includes(kw)) return r;
-        return { ...r, keywords: [...r.keywords, kw] };
-      });
-      setRules(updatedRules);
-    }
-
-    setTransactions((prev) =>
-      prev.map((item) => {
-        if (
-          item.id === tx.id ||
-          (addToRuleKeyword && kw && item.description.toLowerCase().includes(kw))
-        ) {
-          return {
-            ...item,
-            category: targetCategory,
-            isUnclear: false,
-            manualOverride: true
-          };
-        }
-        return item;
-      })
-    );
-
-    setStatusMessage(
-      addToRuleKeyword && kw
-        ? `Đã gán #Tag "${targetCategory}" và thêm từ khóa "${kw}" vào bộ quy tắc tự động.`
-        : `Đã xác nhận gán #Tag "${targetCategory}" cho giao dịch.`
-    );
-    setTimeout(() => setStatusMessage(null), 3500);
-  };
-
   const handleAddKeyword = (ruleId: string) => {
     const rawKw = (newKeywordByRule[ruleId] || '').trim().toLowerCase();
     if (!rawKw) return;
@@ -418,18 +461,12 @@ export default function App() {
     return Array.from(set).sort((a, b) => a - b);
   }, [transactions, selectedYear]);
 
-  const unclearTransactions = useMemo(() => {
-    return transactions.filter((t) => t.isUnclear);
-  }, [transactions]);
-
   const filteredTransactions = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     return transactions.filter((t) => {
       if (selectedYear !== 'ALL' && t.year !== selectedYear) return false;
       if (selectedMonth !== 'ALL' && t.month !== selectedMonth) return false;
-      if (selectedCategory === 'UNCLEAR') {
-        if (!t.isUnclear) return false;
-      } else if (selectedCategory !== 'ALL' && t.category !== selectedCategory) {
+      if (selectedCategory !== 'ALL' && t.category !== selectedCategory) {
         return false;
       }
       if (directionFilter === 'IN' && t.credit <= 0) return false;
@@ -671,8 +708,8 @@ export default function App() {
         }}
       />
 
-      {/* TOP BAR CONTRACT: Strictly 3 zones separated by gap-8 */}
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-8 px-4 sm:px-8 py-3.5 bg-[#9B1B30] text-white border-b-2 border-[#C5A059] shadow-sm">
+      {/* TOP BAR CONTRACT: Strictly 3 zones separated by gap-4 sm:gap-8 */}
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-4 sm:gap-8 px-4 sm:px-8 py-3 bg-[#9B1B30] text-white border-b-2 border-[#C5A059] shadow-sm">
         {/* Zone 1: Single text element wordmark */}
         <a
           href="#overview"
@@ -685,7 +722,7 @@ export default function App() {
           SAO KÊ
         </a>
 
-        {/* Zone 2: 5 concise single-line text navigation links */}
+        {/* Zone 2: 3 concise single-line text navigation links */}
         <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-white/90">
           <a
             href="#overview"
@@ -716,20 +753,6 @@ export default function App() {
             Chi tiết
           </a>
           <a
-            href="#unclear"
-            onClick={(e) => {
-              e.preventDefault();
-              setActiveSection('unclear');
-            }}
-            className={`hover:text-white transition-colors whitespace-nowrap shrink-0 py-1 ${
-              activeSection === 'unclear'
-                ? 'underline decoration-[#C5A059] decoration-2 underline-offset-8 text-white font-semibold'
-                : ''
-            }`}
-          >
-            Nội dung chưa rõ ({unclearTransactions.length})
-          </a>
-          <a
             href="#rules"
             onClick={(e) => {
               e.preventDefault();
@@ -743,21 +766,139 @@ export default function App() {
           >
             #Tag
           </a>
-          <a
-            href="#security"
-            onClick={(e) => {
-              e.preventDefault();
-              setActiveSection('security');
-            }}
-            className={`hover:text-white transition-colors whitespace-nowrap shrink-0 py-1 ${
-              activeSection === 'security'
-                ? 'underline decoration-[#C5A059] decoration-2 underline-offset-8 text-white font-semibold'
-                : ''
-            }`}
-          >
-            Face ID / Passkey
-          </a>
         </nav>
+
+        {/* Zone 3: Load file dropdown + Lock menu + Theme toggle */}
+        <div className="flex items-center gap-2 shrink-0">
+          <div ref={loadMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setLoadMenuOpen((prev) => !prev)}
+              disabled={isParsingExcel}
+              aria-expanded={loadMenuOpen}
+              aria-haspopup="menu"
+              className="px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-900 bg-[#E5C158] hover:bg-[#D8B243] rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[38px] cursor-pointer shadow-xs"
+            >
+              <Upload className="w-4 h-4 shrink-0" />
+              <span>{isParsingExcel ? 'Đang đọc file...' : 'Load file'}</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                  loadMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {loadMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 mt-2 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 z-50 text-slate-800 dark:text-slate-100"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAppendMode(false);
+                    setLoadMenuOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-start gap-2.5 cursor-pointer"
+                >
+                  <Upload className="w-4 h-4 mt-0.5 text-[#9B1B30] dark:text-[#f0657b] shrink-0" />
+                  <div>
+                    <div className="text-xs sm:text-sm font-semibold">Load file</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Nạp mới file Excel (.xlsx) hoặc CSV
+                    </div>
+                  </div>
+                </button>
+
+                <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAppendMode(true);
+                    setLoadMenuOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-start gap-2.5 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 mt-0.5 text-[#9B1B30] dark:text-[#f0657b] shrink-0" />
+                  <div>
+                    <div className="text-xs sm:text-sm font-semibold">Load nối thêm năm</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Ghép thêm file sao kê của năm khác
+                    </div>
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div ref={lockMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                if (securityConfig.enabled || securityConfig.credentialId || securityConfig.pinHash) {
+                  setLockMenuOpen((prev) => !prev);
+                } else {
+                  setActiveSection('security');
+                }
+              }}
+              aria-expanded={lockMenuOpen}
+              aria-haspopup="menu"
+              title="Khóa màn hình & thiết lập đăng nhập"
+              aria-label="Khóa màn hình"
+              className="p-2 text-white/90 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl transition-colors min-h-[38px] min-w-[38px] flex items-center justify-center cursor-pointer"
+            >
+              <Lock className="w-4 h-4" />
+            </button>
+
+            {lockMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 z-50 text-slate-800 dark:text-slate-100"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setLockMenuOpen(false);
+                    setIsLocked(true);
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-2.5 cursor-pointer text-xs sm:text-sm font-semibold"
+                >
+                  <Lock className="w-4 h-4 text-[#9B1B30] dark:text-[#f0657b] shrink-0" />
+                  <span>Khóa màn hình ngay</span>
+                </button>
+                <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setLockMenuOpen(false);
+                    setActiveSection('security');
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-2.5 cursor-pointer text-xs sm:text-sm font-medium"
+                >
+                  <KeyRound className="w-4 h-4 text-slate-500 shrink-0" />
+                  <span>Thiết lập khóa & Passkey</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setDarkMode(!darkMode)}
+            aria-label="Chuyển đổi giao diện sáng / tối"
+            title="Chuyển đổi giao diện sáng / tối"
+            className="p-2 text-white/90 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl transition-colors min-h-[38px] min-w-[38px] flex items-center justify-center cursor-pointer"
+          >
+            {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+        </div>
       </header>
 
       {/* FACE ID (iOS) / PASSKEY (PC) LOCK SCREEN OVERLAY */}
@@ -802,13 +943,13 @@ export default function App() {
                 </span>
               </button>
 
-              {securityConfig.pinFallback && (
+              {securityConfig.pinHash && (
                 <form
                   onSubmit={handleUnlockWithPin}
                   className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5"
                 >
                   <label className="block text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Hoặc nhập mã PIN dự phòng để mở khóa:
+                    Hoặc nhập mã PIN cá nhân để mở khóa:
                   </label>
                   <div className="flex items-center gap-2">
                     <input
@@ -851,87 +992,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Toolbar & Period Info */}
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
-                <span>Kỳ dữ liệu: {metadata.statementPeriod}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono-tabular font-semibold text-slate-900 dark:text-white">
-                  {transactions.length.toLocaleString('vi-VN')} giao dịch ({availableYears.length} năm)
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  Cần rà soát:{' '}
-                  <button
-                    onClick={() => setActiveSection('unclear')}
-                    className="font-semibold text-amber-700 dark:text-amber-400 underline cursor-pointer"
-                  >
-                    {unclearTransactions.length} giao dịch nội dung chưa rõ
-                  </button>
-                </span>
-              </div>
-              {availableYears.length === 1 && (
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Bấm nút <strong>"Load file"</strong> bên phải và chọn file Excel <code>.xlsx</code> gốc trên máy để đọc toàn bộ 15 sheet từ năm 2011 đến 2025.
-                </p>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <button
-                onClick={() => {
-                  setAppendMode(false);
-                  fileInputRef.current?.click();
-                }}
-                disabled={isParsingExcel}
-                className="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#9B1B30] hover:bg-[#7D1526] rounded-xl transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[40px] cursor-pointer"
-              >
-                <Upload className="w-4 h-4 shrink-0" />
-                <span>{isParsingExcel ? 'Đang đọc file...' : 'Load file'}</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setAppendMode(true);
-                  fileInputRef.current?.click();
-                }}
-                disabled={isParsingExcel}
-                title="Chọn thêm các file CSV hoặc Excel của các năm khác để nối tiếp vào dữ liệu hiện tại"
-                className="px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[40px] cursor-pointer"
-              >
-                <Plus className="w-4 h-4 shrink-0" />
-                <span>Load nối thêm năm</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  if (securityConfig.enabled || securityConfig.credentialId || securityConfig.pinFallback) {
-                    setIsLocked(true);
-                  } else {
-                    setActiveSection('security');
-                  }
-                }}
-                title="Khóa màn hình bằng Face ID (iOS) / Passkey (PC) hoặc cài đặt bảo mật"
-                className="px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[40px] cursor-pointer"
-              >
-                <Lock className="w-4 h-4 shrink-0 text-[#9B1B30] dark:text-[#f0657b]" />
-                <span>
-                  {securityConfig.enabled ? 'Khóa Face ID / Passkey' : 'Cài Face ID / Passkey'}
-                </span>
-              </button>
-
-              <button
-                onClick={() => setDarkMode(!darkMode)}
-                aria-label="Chuyển đổi giao diện sáng / tối"
-                className="p-2 text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-colors min-h-[40px] min-w-[40px] flex items-center justify-center cursor-pointer"
-              >
-                {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-        </section>
 
         {/* PRIMARY 4-COLUMN KPI ROW: Tổng thu nhập, Tổng chi tiêu, Số dư đầu năm, Số dư cuối năm */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1179,23 +1239,6 @@ export default function App() {
                 Tất cả ({transactions.length})
               </button>
 
-              <button
-                onClick={() => {
-                  setSelectedCategory(selectedCategory === 'UNCLEAR' ? 'ALL' : 'UNCLEAR');
-                  if (activeSection !== 'unclear' && activeSection !== 'ledger') {
-                    setActiveSection('unclear');
-                  }
-                }}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer ${
-                  selectedCategory === 'UNCLEAR' || activeSection === 'unclear'
-                    ? 'bg-amber-600 text-white'
-                    : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 hover:bg-amber-100'
-                }`}
-              >
-                <HelpCircle className="w-3.5 h-3.5" />
-                <span>Nội dung không rõ / chưa xác định ({unclearTransactions.length})</span>
-              </button>
-
               {ALL_CATEGORIES.map((cat) => (
                 <button
                   key={cat}
@@ -1216,27 +1259,6 @@ export default function App() {
         {/* SECTION 1: OVERVIEW (Tổng quan) */}
         {activeSection === 'overview' && (
           <div className="space-y-6">
-            {unclearTransactions.length > 0 && (
-              <section className="bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-800/80 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>
-                      Phát hiện {unclearTransactions.length} giao dịch có nội dung viết tắt hoặc chưa rõ ràng
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
-                    Ví dụ: <code>BSL c/v 1184</code>, <code>BSL THEO CV 252/NHNO-HCNS</code>, <code>TRUY LINH V2:DG800000</code> hoặc chỉ ghi tên người chuyển. Hệ thống đã chuẩn bị sẵn đề xuất #Tag cho từng dòng.
-                  </p>
-                </div>
-                <button
-                  onClick={() => setActiveSection('unclear')}
-                  className="px-4 py-2.5 text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Xem & duyệt đề xuất #Tag ({unclearTransactions.length})
-                </button>
-              </section>
-            )}
 
             {/* Period Financial Matrix with Opening Balance, Total Income, Total Spending, Closing Balance */}
             <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
@@ -1430,14 +1452,6 @@ export default function App() {
                               </span>
                               <span aria-hidden="true">·</span>
                               <span className="font-mono-tabular">{tx.trcd}</span>
-                              {tx.isUnclear && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="text-amber-700 dark:text-amber-400 font-semibold">
-                                    Cần rà soát #Tag
-                                  </span>
-                                </>
-                              )}
                             </div>
                           </div>
 
@@ -1565,11 +1579,6 @@ export default function App() {
                         </td>
                         <td className="py-3 px-4 font-medium text-slate-900 dark:text-white max-w-md">
                           <div>{tx.description}</div>
-                          {tx.isUnclear && tx.suggestion && (
-                            <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-                              Đề xuất: <strong>{tx.suggestion.suggestedCategory}</strong> ({tx.suggestion.reason})
-                            </div>
-                          )}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
                           <select
@@ -1611,141 +1620,6 @@ export default function App() {
           </section>
         )}
 
-        {/* SECTION 3: UNCLEAR / UNIDENTIFIED TRANSACTIONS & TAG SUGGESTIONS */}
-        {activeSection === 'unclear' && (
-          <section className="space-y-6">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                  Giao dịch có nội dung không rõ ràng & đề xuất phân loại #Tag ({unclearTransactions.length})
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  Danh sách các giao dịch dùng mã viết tắt nội bộ (ví dụ: <code>BSL c/v</code>, <code>TRUY LINH V2</code>), chỉ ghi họ tên người chuyển hoặc chưa khớp từ khóa. Bạn có thể bấm chấp nhận đề xuất hoặc lưu thành quy tắc tự động.
-                </p>
-              </div>
-              {unclearTransactions.length > 0 && (
-                <button
-                  onClick={() => {
-                    unclearTransactions.forEach((tx) => {
-                      if (tx.suggestion) {
-                        handleManualCategoryChange(tx.id, tx.suggestion.suggestedCategory);
-                      }
-                    });
-                    setStatusMessage('Đã áp dụng toàn bộ đề xuất #Tag cho các giao dịch chưa rõ.');
-                    setTimeout(() => setStatusMessage(null), 4000);
-                  }}
-                  className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-[#9B1B30] text-white rounded-xl hover:bg-[#7D1526] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Chấp nhận tất cả đề xuất ({unclearTransactions.length})
-                </button>
-              )}
-            </div>
-
-            {unclearTransactions.length === 0 ? (
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center space-y-2">
-                <div className="text-base font-bold text-slate-900 dark:text-white">
-                  Tất cả giao dịch đã được phân loại #Tag rõ ràng
-                </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Không còn giao dịch nào có nội dung mơ hồ hoặc chưa xác định.
-                </p>
-              </div>
-            ) : (
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-200 dark:divide-slate-800">
-                {unclearTransactions.map((tx) => {
-                  const isCredit = tx.credit > 0;
-                  return (
-                    <div
-                      key={tx.id}
-                      className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-                    >
-                      <div className="space-y-1.5 max-w-3xl">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                          <span className="font-mono-tabular font-semibold text-slate-800 dark:text-slate-200">
-                            {tx.displayDate}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono-tabular">{tx.trcd}</span>
-                          <span aria-hidden="true">·</span>
-                          <span
-                            className={`font-mono-tabular font-bold ${
-                              isCredit
-                                ? 'text-[#1E6B38] dark:text-emerald-400'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}
-                          >
-                            {isCredit ? `+${formatVND(tx.credit)}` : `-${formatVND(tx.debit)}`}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>#Tag hiện tại: {tx.category}</span>
-                        </div>
-
-                        <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                          {tx.description}
-                        </div>
-
-                        {tx.unclearReason && (
-                          <div className="text-xs text-amber-700 dark:text-amber-400">
-                            Lý do cần rà soát: {tx.unclearReason}
-                          </div>
-                        )}
-
-                        {tx.suggestion && (
-                          <div className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 pt-0.5">
-                            Đề xuất phân loại:{' '}
-                            <strong className="text-[#9B1B30] dark:text-[#f0657b]">
-                              {tx.suggestion.suggestedCategory}
-                            </strong>{' '}
-                            — <span>{tx.suggestion.reason}</span>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {tx.suggestion && (
-                          <>
-                            <button
-                              onClick={() => handleAcceptSuggestion(tx, false)}
-                              className="px-3.5 py-2 text-xs font-semibold bg-[#9B1B30] hover:bg-[#7D1526] text-white rounded-xl transition-colors cursor-pointer whitespace-nowrap"
-                            >
-                              Gán "{tx.suggestion.suggestedCategory}"
-                            </button>
-                            {tx.suggestion.extractedKeyword && (
-                              <button
-                                onClick={() => handleAcceptSuggestion(tx, true)}
-                                className="px-3.5 py-2 text-xs font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
-                              >
-                                Gán & lưu từ khóa "{tx.suggestion.extractedKeyword}"
-                              </button>
-                            )}
-                          </>
-                        )}
-
-                        <select
-                          value={tx.category}
-                          onChange={(e) =>
-                            handleManualCategoryChange(
-                              tx.id,
-                              e.target.value as TransactionCategory
-                            )
-                          }
-                          aria-label="Chọn #Tag khác"
-                          className="text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-900 dark:text-white cursor-pointer"
-                        >
-                          {ALL_CATEGORIES.map((cat) => (
-                            <option key={cat} value={cat}>
-                              Chọn: {cat}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        )}
 
         {/* SECTION 4: #TAG RULE ENGINE */}
         {activeSection === 'rules' && (
@@ -1890,12 +1764,18 @@ export default function App() {
                   </h3>
 
                   <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Khi bấm nút đăng ký bên dưới, trình duyệt trên <strong>iPhone / iPad</strong> sẽ kích hoạt <strong>Face ID / Touch ID</strong>, hoặc trên <strong>PC / Laptop</strong> sẽ kích hoạt <strong>Windows Hello / Passkey</strong> để tạo khóa bảo mật lưu trực tiếp trong phần cứng thiết bị.
+                    Passkey được gắn riêng theo từng tên miền (hiện tại: <code>{typeof window !== 'undefined' ? window.location.hostname : ''}</code>). Nếu bạn muốn mở khóa trên PC bằng <strong>iPhone / iPad</strong>, hãy bấm nút <strong>Đăng ký bằng iPhone / iPad (quét QR)</strong> để lưu Passkey vào ứng dụng Mật khẩu trên iPhone trước.
                   </p>
 
                   <div className="pt-2 space-y-1.5 text-xs text-slate-500 dark:text-slate-400">
                     <div>
                       · Thiết bị nhận diện: <strong className="text-slate-800 dark:text-slate-200">{deviceAuthLabel}</strong>
+                    </div>
+                    <div>
+                      · Tên miền đã lưu khóa:{' '}
+                      <strong className="text-slate-800 dark:text-slate-200">
+                        {securityConfig.registeredRpId || 'Chưa lưu Passkey trên tên miền này'}
+                      </strong>
                     </div>
                     <div>
                       · Trạng thái phần cứng WebAuthn:{' '}
@@ -1915,9 +1795,9 @@ export default function App() {
                 <div className="flex flex-wrap items-center gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={handleRegisterFaceIdOrPasskey}
+                    onClick={() => handleRegisterFaceIdOrPasskey('platform')}
                     disabled={isAuthBusy}
-                    className="px-5 py-3 text-xs sm:text-sm font-semibold bg-[#9B1B30] hover:bg-[#7D1526] text-white rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
+                    className="px-4 py-3 text-xs sm:text-sm font-semibold bg-[#9B1B30] hover:bg-[#7D1526] text-white rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
                   >
                     <Fingerprint className="w-4 h-4 shrink-0" />
                     <span>
@@ -1925,6 +1805,16 @@ export default function App() {
                         ? `Thiết lập lại ${deviceAuthLabel}`
                         : `Kích hoạt ${deviceAuthLabel}`}
                     </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleRegisterFaceIdOrPasskey('any')}
+                    disabled={isAuthBusy}
+                    className="px-4 py-3 text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:opacity-90 transition-opacity flex items-center gap-2 cursor-pointer"
+                  >
+                    <KeyRound className="w-4 h-4 shrink-0" />
+                    <span>Đăng ký Passkey bằng iPhone / iPad (quét QR)</span>
                   </button>
 
                   {securityConfig.credentialId && (
@@ -1960,20 +1850,27 @@ export default function App() {
 
                   <div className="space-y-1.5">
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Mã PIN bảo mật (4 - 6 số):
+                      {securityConfig.pinHash
+                        ? 'Đổi mã PIN cá nhân (đã mã hóa PBKDF2-SHA256):'
+                        : 'Đặt mã PIN cá nhân (tối thiểu 4 ký tự/số):'}
                     </label>
                     <div className="flex items-center gap-2">
                       <input
                         type="password"
                         inputMode="numeric"
-                        maxLength={8}
+                        maxLength={12}
                         value={pinDraft}
                         onChange={(e) => setPinDraft(e.target.value)}
-                        placeholder="Ví dụ: 2025"
+                        placeholder={
+                          securityConfig.pinHash
+                            ? 'Nhập mã PIN mới để đổi...'
+                            : 'Nhập mã PIN tự chọn (4 - 8 số)'
+                        }
                         className="flex-1 px-3.5 py-2.5 text-sm font-mono-tabular rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:border-[#9B1B30]"
                       />
                       <button
                         type="submit"
+                        disabled={isAuthBusy}
                         className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
                       >
                         Lưu & bật khóa
@@ -2013,13 +1910,28 @@ export default function App() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
+                        const draft = pinDraft.trim();
+                        if (!securityConfig.credentialId && !securityConfig.pinHash && draft.length < 4) {
+                          setAuthMessage('Vui lòng tự đặt mã PIN tối thiểu 4 chữ số hoặc đăng ký Passkey trước khi bật khóa tự động.');
+                          return;
+                        }
+                        let pinMeta: Pick<SecurityAuthConfig, 'pinHash' | 'pinSalt' | 'pinIterations'> = {
+                          pinHash: securityConfig.pinHash,
+                          pinSalt: securityConfig.pinSalt,
+                          pinIterations: securityConfig.pinIterations
+                        };
+                        if (draft.length >= 4) {
+                          pinMeta = await hashPinWithSalt(draft);
+                          setPinDraft('');
+                        }
                         updateSecurityConfig({
                           ...securityConfig,
-                          enabled: true,
-                          pinFallback: pinDraft.trim() || securityConfig.pinFallback || '2025'
+                          ...pinMeta,
+                          enabled: true
                         });
-                        setStatusMessage('Đã bật yêu cầu đăng nhập Face ID / Passkey khi mở sao kê.');
+                        setAuthMessage(null);
+                        setStatusMessage('Đã bật yêu cầu bảo mật khi mở sao kê.');
                         setTimeout(() => setStatusMessage(null), 3500);
                       }}
                       className="px-3.5 py-2 text-xs font-semibold text-[#1E6B38] bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
@@ -2035,8 +1947,8 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Bottom Tab Bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 items-center h-16 pb-safe">
+      {/* Mobile Bottom Tab Bar (4 tabs) */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-4 items-center h-16 pb-safe">
         <button
           onClick={() => setActiveSection('overview')}
           className={`flex flex-col items-center justify-center min-h-[44px] text-[10px] font-medium cursor-pointer ${
@@ -2059,18 +1971,6 @@ export default function App() {
         >
           <Filter className="w-5 h-5" />
           <span className="mt-1">Chi tiết</span>
-        </button>
-
-        <button
-          onClick={() => setActiveSection('unclear')}
-          className={`flex flex-col items-center justify-center min-h-[44px] text-[10px] font-medium cursor-pointer ${
-            activeSection === 'unclear'
-              ? 'text-[#9B1B30] dark:text-[#f0657b] font-bold'
-              : 'text-slate-500 dark:text-slate-400'
-          }`}
-        >
-          <HelpCircle className="w-5 h-5" />
-          <span className="mt-1">Chưa rõ ({unclearTransactions.length})</span>
         </button>
 
         <button

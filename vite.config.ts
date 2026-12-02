@@ -35,6 +35,9 @@ export default defineConfig(({ command }) => {
         },
       },
     ],
+    build: {
+      sourcemap: false,
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

@@ -12,11 +12,14 @@ export function buildStandaloneIphoneHtml(
   rules: TagRule[],
   securityConfig?: SecurityAuthConfig
 ): string {
+  const sanitizedSecurityConfig = { ...(securityConfig || { enabled: false }) };
+  delete sanitizedSecurityConfig.pinFallback;
+
   const safeDataJson = JSON.stringify({
     metadata,
     rules,
     transactions,
-    securityConfig: securityConfig || { enabled: false },
+    securityConfig: sanitizedSecurityConfig,
     exportedAt: new Date().toLocaleString('vi-VN')
   }).replace(/<\//g, '<\\/');
 
@@ -234,20 +237,29 @@ export function buildStandaloneIphoneHtml(
       transform: scaleX(1);
     }
 
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .dropdown-wrap {
+      position: relative;
+    }
     .header-cta {
       background: var(--gold-bright);
       color: #0F172A;
       border: none;
       border-radius: 10px;
-      padding: 8px 15px;
+      padding: 8px 13px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
-      min-height: 40px;
+      min-height: 38px;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
       transition: background-color 0.2s ease, transform 0.2s var(--ease-out), box-shadow 0.2s ease;
     }
@@ -258,6 +270,59 @@ export function buildStandaloneIphoneHtml(
     }
     .header-cta:active {
       transform: translateY(0) scale(0.98);
+    }
+    .header-icon-btn {
+      background: rgba(255, 255, 255, 0.12);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 10px;
+      width: 38px;
+      height: 38px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.2s ease, transform 0.2s ease;
+    }
+    .header-icon-btn:hover {
+      background: rgba(255, 255, 255, 0.22);
+      transform: translateY(-1px);
+    }
+    .dropdown-menu {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 8px);
+      width: 248px;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 6px;
+      box-shadow: 0 18px 38px -8px rgba(15, 23, 42, 0.28);
+      z-index: 60;
+      animation: fadeSlideUp 0.18s var(--ease-out) both;
+    }
+    .dropdown-item {
+      width: 100%;
+      background: transparent;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 11px;
+      text-align: left;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      transition: background-color 0.15s ease;
+    }
+    .dropdown-item:hover {
+      background: var(--card-subtle);
+    }
+    .dropdown-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 4px 6px;
     }
 
     /* MAIN CONTAINER */
@@ -753,7 +818,7 @@ export function buildStandaloneIphoneHtml(
       transform: translateY(-1px);
     }
 
-    /* MOBILE BOTTOM NAVIGATION (5 TABS) */
+    /* MOBILE BOTTOM NAVIGATION (4 TABS) */
     .mobile-bottom-nav {
       position: fixed;
       bottom: 0;
@@ -764,7 +829,7 @@ export function buildStandaloneIphoneHtml(
       -webkit-backdrop-filter: blur(12px);
       border-top: 1px solid var(--border);
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       padding-bottom: env(safe-area-inset-bottom);
       z-index: 45;
       box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.05);
@@ -866,10 +931,10 @@ export function buildStandaloneIphoneHtml(
       <div id="lock-error" class="hidden" style="padding:11px;border-radius:11px;background:var(--crimson-soft);color:var(--crimson);font-size:12px;margin-bottom:14px;text-align:left;"></div>
       <button class="btn btn-primary" style="width:100%;min-height:48px;font-size:14px;" onclick="unlockWithBiometrics()">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M2 12a10 10 0 0 1 18-6"/></svg>
-        <span id="unlock-bio-label">Mở khóa bằng Face ID / Passkey</span>
+        <span id="unlock-bio-label">Mở khóa bảo mật</span>
       </button>
-      <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
-        <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Hoặc nhập mã PIN dự phòng để mở khóa:</div>
+      <div id="lock-pin-section" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
+        <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Hoặc nhập mã PIN cá nhân để mở khóa:</div>
         <div style="display:flex;gap:8px;">
           <input type="password" inputmode="numeric" id="lock-pin-input" class="search-input no-icon mono" style="text-align:center;font-size:15px;" placeholder="Nhập mã PIN..." onkeydown="if(event.key==='Enter')unlockWithPin()" />
           <button class="btn btn-dark" onclick="unlockWithPin()">Mở khóa</button>
@@ -886,10 +951,56 @@ export function buildStandaloneIphoneHtml(
       <nav class="desktop-nav">
         <button class="desktop-nav-link active" id="dnav-overview" onclick="switchSection('overview')">Tổng quan</button>
         <button class="desktop-nav-link" id="dnav-ledger" onclick="switchSection('ledger')">Chi tiết</button>
-        <button class="desktop-nav-link" id="dnav-unclear" onclick="switchSection('unclear')">Nội dung chưa rõ (<span id="dnav-unclear-count">0</span>)</button>
         <button class="desktop-nav-link" id="dnav-rules" onclick="switchSection('rules')">#Tag</button>
-        <button class="desktop-nav-link" id="dnav-security" onclick="switchSection('security')">Face ID / Passkey</button>
       </nav>
+
+      <div class="header-actions">
+        <div class="dropdown-wrap" id="load-dropdown-wrap">
+          <button class="header-cta" onclick="toggleLoadMenu(event)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Load file</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div id="load-dropdown-menu" class="dropdown-menu hidden">
+            <button class="dropdown-item" onclick="closeLoadMenu(); triggerFileSelect(false)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--bordeaux)" stroke-width="2.2" style="margin-top:2px;flex-shrink:0;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <div>
+                <div style="font-size:13px;font-weight:700;">Load file</div>
+                <div style="font-size:11px;color:var(--muted);">Nạp mới file Excel (.xlsx) hoặc CSV</div>
+              </div>
+            </button>
+            <div class="dropdown-divider"></div>
+            <button class="dropdown-item" onclick="closeLoadMenu(); triggerFileSelect(true)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--bordeaux)" stroke-width="2.2" style="margin-top:2px;flex-shrink:0;"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <div>
+                <div style="font-size:13px;font-weight:700;">Load nối thêm năm</div>
+                <div style="font-size:11px;color:var(--muted);">Ghép thêm file sao kê của năm khác</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div class="dropdown-wrap" id="lock-dropdown-wrap">
+          <button class="header-icon-btn" onclick="handleHeaderLockClick(event)" title="Khóa màn hình & thiết lập đăng nhập" aria-label="Khóa màn hình">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </button>
+          <div id="lock-dropdown-menu" class="dropdown-menu hidden" style="width:220px;">
+            <button class="dropdown-item" onclick="closeLockMenu(); lockScreenNow()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--bordeaux)" stroke-width="2.2" style="flex-shrink:0;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <div style="font-size:13px;font-weight:700;">Khóa màn hình ngay</div>
+            </button>
+            <div class="dropdown-divider"></div>
+            <button class="dropdown-item" onclick="closeLockMenu(); switchSection('security')">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" style="flex-shrink:0;"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+              <div style="font-size:13px;font-weight:600;">Thiết lập khóa & Passkey</div>
+            </button>
+          </div>
+        </div>
+
+        <button class="header-icon-btn" onclick="toggleTheme()" title="Chuyển đổi giao diện sáng / tối" aria-label="Đổi giao diện sáng tối">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -903,42 +1014,6 @@ export function buildStandaloneIphoneHtml(
       </div>
       <button class="btn" style="min-height:32px;padding:4px 12px;font-size:12px;" onclick="hideToast()">Đóng</button>
     </div>
-
-    <!-- Toolbar & File Loader -->
-    <section class="card">
-      <div class="toolbar-grid">
-        <div>
-          <div class="meta-line">
-            <span>Kỳ dữ liệu: <strong id="meta-period" style="color:var(--text);">—</strong></span>
-            <span>·</span>
-            <span class="mono" style="font-weight:700;color:var(--text);" id="meta-tx-count">0 giao dịch</span>
-            <span>·</span>
-            <span>Cần rà soát: <a onclick="switchSection('unclear')" style="color:var(--amber);font-weight:700;text-decoration:underline;cursor:pointer;" id="meta-unclear-link">0 giao dịch nội dung chưa rõ</a></span>
-          </div>
-          <div id="single-year-hint" style="font-size:12px;color:var(--muted);margin-top:4px;">
-            Bấm nút <strong>"Load file"</strong> bên phải và chọn file Excel <code>.xlsx</code> gốc trên máy để đọc toàn bộ 15 sheet từ năm 2011 đến 2025.
-          </div>
-        </div>
-
-        <div class="toolbar-actions">
-          <button class="btn btn-primary" onclick="triggerFileSelect(false)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>Load file</span>
-          </button>
-          <button class="btn" onclick="triggerFileSelect(true)" title="Chọn thêm các file CSV hoặc Excel của các năm khác để nối tiếp vào dữ liệu hiện tại">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            <span>Load nối thêm năm</span>
-          </button>
-          <button class="btn" onclick="lockScreenNow()" title="Khóa màn hình bằng Face ID (iOS) / Passkey (PC)">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--bordeaux)" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            <span id="toolbar-lock-label">Cài Face ID / Passkey</span>
-          </button>
-          <button class="btn" style="padding:8px 11px;" onclick="toggleTheme()" title="Chuyển đổi giao diện sáng / tối" aria-label="Đổi giao diện sáng tối">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-          </button>
-        </div>
-      </div>
-    </section>
 
     <!-- PRIMARY 4 KPIs: Tổng thu nhập, Tổng chi tiêu, Số dư đầu năm, Số dư cuối năm -->
     <section class="kpi-grid-4">
@@ -1018,21 +1093,6 @@ export function buildStandaloneIphoneHtml(
 
     <!-- SECTION 1: OVERVIEW (Tổng quan) -->
     <div id="sec-overview" class="animate-section" style="display:flex;flex-direction:column;gap:18px;">
-      <!-- Unclear alert banner -->
-      <div id="overview-unclear-alert" class="card hidden" style="border-color:var(--amber-border);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
-        <div style="max-width:780px;">
-          <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--text);">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-            <span id="overview-unclear-title">Phát hiện giao dịch có nội dung viết tắt hoặc chưa rõ ràng</span>
-          </div>
-          <div style="font-size:12.5px;color:var(--muted);margin-top:4px;">
-            Ví dụ: <code>BSL c/v 1184</code>, <code>BSL THEO CV 252/NHNO-HCNS</code>, <code>TRUY LINH V2:DG800000</code> hoặc chỉ ghi tên người chuyển. Hệ thống đã chuẩn bị sẵn đề xuất #Tag cho từng dòng.
-          </div>
-        </div>
-        <button class="btn btn-amber" onclick="switchSection('unclear')">
-          <span id="overview-unclear-btn">Xem & duyệt đề xuất #Tag</span>
-        </button>
-      </div>
 
       <!-- Period Financial Matrix -->
       <section class="card">
@@ -1130,24 +1190,6 @@ export function buildStandaloneIphoneHtml(
       </section>
     </div>
 
-    <!-- SECTION 3: NỘI DUNG CHƯA RÕ (Unclear & Suggestions) -->
-    <div id="sec-unclear" class="hidden animate-section" style="display:flex;flex-direction:column;gap:16px;">
-      <section class="card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
-        <div style="max-width:820px;">
-          <div style="font-size:16.5px;font-weight:700;" id="unclear-header-title">Giao dịch có nội dung không rõ ràng & đề xuất phân loại #Tag</div>
-          <div style="font-size:12.5px;color:var(--muted);margin-top:4px;">
-            Danh sách các giao dịch dùng mã viết tắt nội bộ (ví dụ: <code>BSL c/v</code>, <code>TRUY LINH V2</code>), chỉ ghi họ tên người chuyển hoặc chưa khớp từ khóa. Bạn có thể bấm chấp nhận đề xuất hoặc lưu thành quy tắc tự động.
-          </div>
-        </div>
-        <button class="btn btn-primary" id="btn-accept-all-unclear" onclick="acceptAllSuggestions()">
-          <span id="btn-accept-all-label">Chấp nhận tất cả đề xuất</span>
-        </button>
-      </section>
-
-      <section class="card">
-        <div id="unclear-list-container" class="list-divide hoverable"></div>
-      </section>
-    </div>
 
     <!-- SECTION 4: #TAG RULE ENGINE -->
     <div id="sec-rules" class="hidden animate-section" style="display:flex;flex-direction:column;gap:16px;">
@@ -1196,15 +1238,18 @@ export function buildStandaloneIphoneHtml(
                 <span style="font-size:12px;font-weight:600;color:var(--muted);">Phương thức 1 · Sinh trắc học thiết bị</span>
                 <span class="mono" style="font-size:12px;font-weight:700;color:var(--green);" id="sec-bio-status">Sẵn sàng</span>
               </div>
-              <div style="font-size:16px;font-weight:700;margin-bottom:8px;" id="sec-device-title">Đăng ký Face ID / Passkey</div>
+              <div style="font-size:16px;font-weight:700;margin-bottom:8px;" id="sec-device-title">Đăng ký bảo mật thiết bị</div>
               <div style="font-size:13px;color:var(--muted);line-height:1.55;">
                 Khi bấm nút đăng ký bên dưới, trình duyệt trên <strong>iPhone / iPad</strong> sẽ kích hoạt <strong>Face ID / Touch ID</strong>, hoặc trên <strong>PC / Laptop</strong> sẽ kích hoạt <strong>Windows Hello / Passkey</strong> để tạo khóa bảo mật lưu trực tiếp trong phần cứng thiết bị.
               </div>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:6px;">
-              <button class="btn btn-primary" onclick="registerDeviceBiometrics()">
+              <button class="btn btn-primary" onclick="registerDeviceBiometrics('platform')">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M2 12a10 10 0 0 1 18-6"/></svg>
-                <span>Kích hoạt Face ID / Passkey</span>
+                <span>Kích hoạt bảo mật thiết bị</span>
+              </button>
+              <button class="btn btn-dark" onclick="registerDeviceBiometrics('any')">
+                <span>Đăng ký Passkey bằng iPhone / iPad (quét QR)</span>
               </button>
               <button class="btn" onclick="unlockWithBiometrics()">
                 <span>Kiểm tra xác thực thử</span>
@@ -1220,7 +1265,7 @@ export function buildStandaloneIphoneHtml(
                 Khi mở file HTML trực tiếp từ ứng dụng Tệp (Files) trên iPhone hoặc trình duyệt di động, bạn có thể dùng Face ID hoặc nhập mã PIN dự phòng này để mở khóa.
               </div>
               <div style="display:flex;gap:8px;">
-                <input type="password" inputmode="numeric" id="cfg-pin-input" class="search-input no-icon mono" placeholder="Ví dụ: 2025" />
+                <input type="password" inputmode="numeric" id="cfg-pin-input" class="search-input no-icon mono" placeholder="Nhập mã PIN tự chọn (4 - 8 số)" />
                 <button class="btn btn-dark" onclick="savePinConfiguration()">Lưu & bật khóa</button>
               </div>
             </div>
@@ -1238,7 +1283,7 @@ export function buildStandaloneIphoneHtml(
     </div>
   </main>
 
-  <!-- MOBILE & TABLET BOTTOM NAVIGATION BAR (5 TABS) -->
+  <!-- MOBILE & TABLET BOTTOM NAVIGATION BAR (4 TABS) -->
   <nav class="mobile-bottom-nav">
     <button class="mob-tab active" id="mnav-overview" onclick="switchSection('overview')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
@@ -1247,10 +1292,6 @@ export function buildStandaloneIphoneHtml(
     <button class="mob-tab" id="mnav-ledger" onclick="switchSection('ledger')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
       <span>Chi tiết</span>
-    </button>
-    <button class="mob-tab" id="mnav-unclear" onclick="switchSection('unclear')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-      <span>Chưa rõ (<span id="mnav-unclear-count">0</span>)</span>
     </button>
     <button class="mob-tab" id="mnav-rules" onclick="switchSection('rules')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
@@ -1302,12 +1343,100 @@ export function buildStandaloneIphoneHtml(
 
     function saveState() {
       try {
+        const sanitizedSec = { ...(securityConfig || { enabled: false }) };
+        delete sanitizedSec.pinFallback;
         localStorage.setItem(STORAGE_PREFIX + 'tx', JSON.stringify(transactions));
         localStorage.setItem(STORAGE_PREFIX + 'rules', JSON.stringify(rules));
         localStorage.setItem(STORAGE_PREFIX + 'meta', JSON.stringify(metadata));
-        localStorage.setItem(STORAGE_PREFIX + 'sec', JSON.stringify(securityConfig));
+        localStorage.setItem(STORAGE_PREFIX + 'sec', JSON.stringify(sanitizedSec));
       } catch (e) {}
     }
+
+    function bufToB64Url(buf) {
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
+    }
+
+    function b64UrlToBuf(b64) {
+      const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+      const norm = (b64 + pad).replace(/-/g, '+').replace(/_/g, '/');
+      const raw = atob(norm);
+      const out = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out.buffer;
+    }
+
+    function ctEqual(a, b) {
+      let diff = a.length ^ b.length;
+      const len = Math.min(a.length, b.length);
+      for (let i = 0; i < len; i++) diff |= a[i] ^ b[i];
+      return diff === 0;
+    }
+
+    async function hashPinPBKDF2(pin, existingSaltB64, iters) {
+      const iterations = iters || 210000;
+      const salt = existingSaltB64 ? new Uint8Array(b64UrlToBuf(existingSaltB64)) : crypto.getRandomValues(new Uint8Array(16));
+      const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin.trim()), 'PBKDF2', false, ['deriveBits']);
+      const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, key, 256);
+      return { pinHash: bufToB64Url(bits), pinSalt: bufToB64Url(salt.buffer), pinIterations: iterations };
+    }
+
+    async function verifyPinPBKDF2(pin, cfg) {
+      const cleaned = String(pin || '').trim();
+      if (!cleaned || !cfg || !cfg.pinHash || !cfg.pinSalt) return false;
+      try {
+        const derived = await hashPinPBKDF2(cleaned, cfg.pinSalt, cfg.pinIterations || 210000);
+        return ctEqual(new Uint8Array(b64UrlToBuf(cfg.pinHash)), new Uint8Array(b64UrlToBuf(derived.pinHash)));
+      } catch (e) {
+        return false;
+      }
+    }
+
+    let failedPinAttempts = 0;
+    let pinLockoutUntil = 0;
+
+    function toggleLoadMenu(e) {
+      if (e) e.stopPropagation();
+      closeLockMenu();
+      const menu = document.getElementById('load-dropdown-menu');
+      if (menu) menu.classList.toggle('hidden');
+    }
+
+    function closeLoadMenu() {
+      const menu = document.getElementById('load-dropdown-menu');
+      if (menu) menu.classList.add('hidden');
+    }
+
+    function handleHeaderLockClick(e) {
+      if (e) e.stopPropagation();
+      closeLoadMenu();
+      if (securityConfig.enabled || securityConfig.credentialId || securityConfig.pinHash) {
+        const menu = document.getElementById('lock-dropdown-menu');
+        if (menu) menu.classList.toggle('hidden');
+      } else {
+        switchSection('security');
+      }
+    }
+
+    function closeLockMenu() {
+      const menu = document.getElementById('lock-dropdown-menu');
+      if (menu) menu.classList.add('hidden');
+    }
+
+    document.addEventListener('click', function (e) {
+      const wrap = document.getElementById('load-dropdown-wrap');
+      const menu = document.getElementById('load-dropdown-menu');
+      if (wrap && menu && !wrap.contains(e.target)) {
+        menu.classList.add('hidden');
+      }
+      const lWrap = document.getElementById('lock-dropdown-wrap');
+      const lMenu = document.getElementById('lock-dropdown-menu');
+      if (lWrap && lMenu && !lWrap.contains(e.target)) {
+        lMenu.classList.add('hidden');
+      }
+    });
 
     function fmtVND(n) {
       return new Intl.NumberFormat('vi-VN').format(Math.round(n || 0)) + ' ₫';
@@ -1342,8 +1471,9 @@ export function buildStandaloneIphoneHtml(
 
     function switchSection(sec) {
       activeSection = sec;
-      ['overview', 'ledger', 'unclear', 'rules', 'security'].forEach(s => {
+      ['overview', 'ledger', 'rules', 'security'].forEach(s => {
         const el = document.getElementById('sec-' + s);
+        if (!el) return;
         if (s === sec) {
           el.classList.remove('hidden');
           // Re-trigger smooth entrance animation
@@ -1378,9 +1508,6 @@ export function buildStandaloneIphoneHtml(
 
     function setCategory(cat) {
       selectedCategory = cat;
-      if (cat === 'UNCLEAR' && activeSection !== 'unclear' && activeSection !== 'ledger') {
-        switchSection('unclear');
-      }
       renderAll();
     }
 
@@ -1473,43 +1600,6 @@ export function buildStandaloneIphoneHtml(
       saveState();
       renderAll();
       showToast('Đã đổi #Tag thành "' + newCat + '".');
-    }
-
-    function acceptSingleSuggestion(txId, saveKw) {
-      const target = transactions.find(t => t.id === txId);
-      if (!target) return;
-      const cat = (target.suggestion && target.suggestion.suggestedCategory) ? target.suggestion.suggestedCategory : target.category;
-      const kw = (target.suggestion && target.suggestion.extractedKeyword) ? target.suggestion.extractedKeyword.trim().toLowerCase() : '';
-
-      if (saveKw && kw) {
-        rules = rules.map(r => {
-          if (r.category !== cat) return r;
-          if (r.keywords.includes(kw)) return r;
-          return { ...r, keywords: [...r.keywords, kw] };
-        });
-      }
-
-      transactions = transactions.map(t => {
-        if (t.id === txId || (saveKw && kw && t.description.toLowerCase().includes(kw))) {
-          return { ...t, category: cat, isUnclear: false, manualOverride: true };
-        }
-        return t;
-      });
-
-      saveState();
-      renderAll();
-      showToast(saveKw && kw ? ('Đã gán #Tag "' + cat + '" và thêm từ khóa "' + kw + '" vào bộ quy tắc tự động.') : ('Đã xác nhận gán #Tag "' + cat + '" cho giao dịch.'));
-    }
-
-    function acceptAllSuggestions() {
-      transactions = transactions.map(t => {
-        if (!t.isUnclear) return t;
-        const cat = (t.suggestion && t.suggestion.suggestedCategory) ? t.suggestion.suggestedCategory : t.category;
-        return { ...t, category: cat, isUnclear: false, manualOverride: true };
-      });
-      saveState();
-      renderAll();
-      showToast('Đã áp dụng toàn bộ đề xuất #Tag cho các giao dịch chưa rõ.');
     }
 
     function addRuleKeyword(ruleId) {
@@ -1736,22 +1826,26 @@ export function buildStandaloneIphoneHtml(
       }
     }
 
-    // SECURITY & BIOMETRICS (Face ID / Passkey / PIN)
+    // SECURITY & BIOMETRICS (WebAuthn + PBKDF2-SHA256)
     function lockScreenNow() {
       const errEl = document.getElementById('lock-error');
       errEl.classList.add('hidden');
       document.getElementById('lock-pin-input').value = '';
       document.getElementById('unlock-bio-label').textContent = 'Mở khóa bằng ' + (securityConfig.registeredDeviceLabel || detectDeviceName());
+      const pinSec = document.getElementById('lock-pin-section');
+      if (pinSec) pinSec.classList.toggle('hidden', !securityConfig.pinHash);
       document.getElementById('lock-overlay').classList.remove('hidden');
     }
 
-    async function registerDeviceBiometrics() {
+    async function registerDeviceBiometrics(mode) {
       const msgEl = document.getElementById('sec-status-msg');
       msgEl.classList.add('hidden');
-      const devLabel = detectDeviceName();
+      const authMode = mode || 'platform';
+      const devLabel = authMode === 'any' ? 'Passkey đa thiết bị (iPhone / iPad / QR)' : detectDeviceName();
+      const host = window.location.hostname || '';
       try {
         if (!window.PublicKeyCredential || !navigator.credentials) {
-          msgEl.textContent = 'Trình duyệt hiện tại không hỗ trợ gọi WebAuthn trực tiếp. Bạn hãy lưu mã PIN dự phòng ở khung bên cạnh.';
+          msgEl.textContent = 'Trình duyệt hiện tại không hỗ trợ gọi WebAuthn trực tiếp. Bạn hãy đặt mã PIN cá nhân (băm PBKDF2-SHA256) ở khung bên cạnh.';
           msgEl.classList.remove('hidden');
           return;
         }
@@ -1759,25 +1853,37 @@ export function buildStandaloneIphoneHtml(
         crypto.getRandomValues(challenge);
         const userId = new Uint8Array(16);
         crypto.getRandomValues(userId);
+        const authSelection = authMode === 'platform'
+          ? { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'required', requireResidentKey: true }
+          : { userVerification: 'required', residentKey: 'required', requireResidentKey: true };
         const cred = await navigator.credentials.create({
           publicKey: {
             challenge,
-            rp: { name: 'SAO KÊ' },
-            user: { id: userId, name: 'saoke-mobile', displayName: 'Chủ sổ sao kê' },
+            rp: { name: 'SAO KÊ', id: host || undefined },
+            user: { id: userId, name: 'saoke-' + (host || 'mobile'), displayName: 'SAO KÊ (' + (host || 'Tài khoản') + ')' },
             pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
-            timeout: 60000
+            authenticatorSelection: authSelection,
+            timeout: 90000
           }
         });
         if (cred) {
           securityConfig.enabled = true;
           securityConfig.registeredDeviceLabel = devLabel;
+          const draft = (document.getElementById('cfg-pin-input').value || '').trim();
+          if (draft.length >= 4) {
+            const hashed = await hashPinPBKDF2(draft);
+            securityConfig.pinHash = hashed.pinHash;
+            securityConfig.pinSalt = hashed.pinSalt;
+            securityConfig.pinIterations = hashed.pinIterations;
+            document.getElementById('cfg-pin-input').value = '';
+          }
+          delete securityConfig.pinFallback;
           saveState();
           renderSecurityPanel();
-          showToast('Đã kích hoạt đăng nhập bằng ' + devLabel + ' thành công.');
+          showToast('Đã lưu Passkey thành công cho "' + (host || 'thiết bị này') + '" (' + devLabel + ').');
         }
       } catch (e) {
-        msgEl.textContent = 'Trình duyệt hiện tại chặn hộp thoại Passkey trong khung nhúng hoặc đường dẫn cục bộ. Bạn có thể lưu mã PIN dự phòng bên cạnh để khóa & mở khóa nhanh.';
+        msgEl.textContent = 'Trình duyệt hiện tại chặn hộp thoại Passkey trong khung nhúng hoặc đường dẫn cục bộ. Bạn có thể tự đặt mã PIN cá nhân bên cạnh để khóa & mở khóa nhanh.';
         msgEl.classList.remove('hidden');
       }
     }
@@ -1785,6 +1891,7 @@ export function buildStandaloneIphoneHtml(
     async function unlockWithBiometrics() {
       const errEl = document.getElementById('lock-error');
       errEl.classList.add('hidden');
+      const host = window.location.hostname || '';
       try {
         if (!window.PublicKeyCredential || !navigator.credentials) {
           throw new Error('WebAuthn unavailable');
@@ -1792,72 +1899,115 @@ export function buildStandaloneIphoneHtml(
         const challenge = new Uint8Array(32);
         crypto.getRandomValues(challenge);
         const assertion = await navigator.credentials.get({
-          publicKey: { challenge, userVerification: 'required', timeout: 60000 }
+          publicKey: { challenge, rpId: host || undefined, userVerification: 'required', timeout: 90000 }
         });
         if (assertion) {
+          failedPinAttempts = 0;
+          pinLockoutUntil = 0;
           document.getElementById('lock-overlay').classList.add('hidden');
           showToast('Đã xác thực sinh trắc học thành công.');
         }
       } catch (e) {
-        errEl.textContent = 'Không thể xác thực Face ID / Passkey trực tiếp. Vui lòng nhập mã PIN dự phòng bên dưới.';
+        errEl.textContent = 'Chưa tìm thấy Passkey đã lưu cho "' + (host || 'trang này') + '" trên thiết bị vừa chọn. Hãy nhập mã PIN cá nhân bên dưới để mở hoặc kiểm tra lại Passkey.';
         errEl.classList.remove('hidden');
       }
     }
 
-    function unlockWithPin() {
-      const val = (document.getElementById('lock-pin-input').value || '').trim();
-      const expected = (securityConfig.pinFallback || '').trim();
-      if ((expected && val === expected) || (!expected && val.length >= 4)) {
-        document.getElementById('lock-overlay').classList.add('hidden');
-      } else {
-        const errEl = document.getElementById('lock-error');
-        errEl.textContent = 'Mã PIN không chính xác. Vui lòng kiểm tra lại.';
+    async function unlockWithPin() {
+      const errEl = document.getElementById('lock-error');
+      const now = Date.now();
+      if (pinLockoutUntil > now) {
+        const waitSec = Math.ceil((pinLockoutUntil - now) / 1000);
+        errEl.textContent = 'Nhập sai quá nhiều lần. Vui lòng thử lại sau ' + waitSec + ' giây.';
         errEl.classList.remove('hidden');
-      }
-    }
-
-    function savePinConfiguration() {
-      const val = (document.getElementById('cfg-pin-input').value || '').trim();
-      if (!val) {
-        showToast('Vui lòng nhập mã PIN dự phòng (4 - 6 chữ số) trước khi lưu.');
         return;
       }
-      securityConfig.pinFallback = val;
-      securityConfig.enabled = true;
-      securityConfig.registeredDeviceLabel = securityConfig.registeredDeviceLabel || detectDeviceName();
-      saveState();
-      renderSecurityPanel();
-      showToast('Đã bật bảo mật khóa sao kê (hỗ trợ Face ID / Passkey & mã PIN dự phòng).');
+
+      const val = (document.getElementById('lock-pin-input').value || '').trim();
+      const ok = await verifyPinPBKDF2(val, securityConfig);
+      if (ok) {
+        failedPinAttempts = 0;
+        pinLockoutUntil = 0;
+        document.getElementById('lock-pin-input').value = '';
+        errEl.classList.add('hidden');
+        document.getElementById('lock-overlay').classList.add('hidden');
+      } else {
+        failedPinAttempts += 1;
+        if (failedPinAttempts >= 5) {
+          pinLockoutUntil = Date.now() + 30000;
+          failedPinAttempts = 0;
+          errEl.textContent = 'Đã nhập sai 5 lần liên tiếp. Tạm khóa thử mã PIN trong 30 giây.';
+        } else {
+          errEl.textContent = 'Mã PIN không chính xác (' + failedPinAttempts + '/5 lần thử).';
+        }
+        errEl.classList.remove('hidden');
+      }
     }
 
-    function toggleAutoLock() {
-      securityConfig.enabled = !securityConfig.enabled;
-      if (securityConfig.enabled && !securityConfig.pinFallback) {
-        securityConfig.pinFallback = '2025';
+    async function savePinConfiguration() {
+      const val = (document.getElementById('cfg-pin-input').value || '').trim();
+      if (val.length < 4) {
+        showToast('Vui lòng tự đặt mã PIN tối thiểu 4 ký tự/chữ số trước khi lưu.');
+        return;
       }
+      const hashed = await hashPinPBKDF2(val);
+      securityConfig.pinHash = hashed.pinHash;
+      securityConfig.pinSalt = hashed.pinSalt;
+      securityConfig.pinIterations = hashed.pinIterations;
+      delete securityConfig.pinFallback;
+      securityConfig.enabled = true;
+      securityConfig.registeredDeviceLabel = securityConfig.registeredDeviceLabel || detectDeviceName();
+      document.getElementById('cfg-pin-input').value = '';
       saveState();
       renderSecurityPanel();
-      showToast(securityConfig.enabled ? 'Đã bật yêu cầu đăng nhập Face ID / Passkey khi mở sao kê.' : 'Đã tắt yêu cầu đăng nhập tự động khi mở sao kê.');
+      showToast('Đã mã hóa mã PIN bằng PBKDF2-SHA256 và bật khóa sao kê.');
+    }
+
+    async function toggleAutoLock() {
+      if (!securityConfig.enabled) {
+        const draft = (document.getElementById('cfg-pin-input').value || '').trim();
+        if (!securityConfig.credentialId && !securityConfig.pinHash && draft.length < 4) {
+          showToast('Vui lòng tự đặt mã PIN tối thiểu 4 ký tự hoặc đăng ký Passkey trước khi bật khóa.');
+          return;
+        }
+        if (draft.length >= 4) {
+          const hashed = await hashPinPBKDF2(draft);
+          securityConfig.pinHash = hashed.pinHash;
+          securityConfig.pinSalt = hashed.pinSalt;
+          securityConfig.pinIterations = hashed.pinIterations;
+          document.getElementById('cfg-pin-input').value = '';
+        }
+        securityConfig.enabled = true;
+      } else {
+        securityConfig.enabled = false;
+      }
+      delete securityConfig.pinFallback;
+      saveState();
+      renderSecurityPanel();
+      showToast(securityConfig.enabled ? 'Đã bật yêu cầu bảo mật khi mở sao kê.' : 'Đã tắt yêu cầu đăng nhập tự động khi mở sao kê.');
     }
 
     function renderSecurityPanel() {
       const devLabel = securityConfig.registeredDeviceLabel || detectDeviceName();
       document.getElementById('sec-device-title').textContent = 'Đăng ký ' + devLabel;
-      document.getElementById('cfg-pin-input').value = securityConfig.pinFallback || '';
+      const pinInput = document.getElementById('cfg-pin-input');
+      pinInput.value = '';
+      pinInput.placeholder = securityConfig.pinHash ? 'Nhập mã PIN mới để đổi...' : 'Nhập mã PIN tự chọn (4 - 8 số)';
       document.getElementById('cfg-autolock-status').textContent = securityConfig.enabled
         ? 'Đang bật tự động khóa khi mở trang'
         : 'Đang tắt tự động khóa';
       document.getElementById('cfg-autolock-btn').textContent = securityConfig.enabled ? 'Tắt khóa' : 'Bật khóa tự động';
-      document.getElementById('toolbar-lock-label').textContent = securityConfig.enabled ? 'Khóa Face ID / Passkey' : 'Cài Face ID / Passkey';
     }
 
     // SELF-EXPORT UPDATED HTML
     function exportSelfUpdatedHtml() {
+      const sanitizedSec = { ...(securityConfig || { enabled: false }) };
+      delete sanitizedSec.pinFallback;
       const updatedPayload = JSON.stringify({
         metadata,
         rules,
         transactions,
-        securityConfig,
+        securityConfig: sanitizedSec,
         exportedAt: new Date().toLocaleString('vi-VN')
       }).replace(/<\\//g, '<\\\\/');
 
@@ -1883,15 +2033,6 @@ export function buildStandaloneIphoneHtml(
       const months = Array.from(new Set(
         transactions.filter(t => selectedYear === 'ALL' || Number(t.year) === Number(selectedYear)).map(t => t.month)
       )).sort((a, b) => a - b);
-      const unclearList = transactions.filter(t => t.isUnclear);
-
-      // Update Header & Toolbar counts
-      document.getElementById('dnav-unclear-count').textContent = unclearList.length;
-      document.getElementById('mnav-unclear-count').textContent = unclearList.length;
-      document.getElementById('meta-period').textContent = metadata.statementPeriod || ('Năm ' + (years[0] || ''));
-      document.getElementById('meta-tx-count').textContent = transactions.length.toLocaleString('vi-VN') + ' giao dịch (' + years.length + ' năm)';
-      document.getElementById('meta-unclear-link').textContent = unclearList.length + ' giao dịch nội dung chưa rõ';
-      document.getElementById('single-year-hint').classList.toggle('hidden', years.length > 1);
 
       // Render Year strip
       let yearHtml = '<span style="font-size:12px;font-weight:700;color:var(--muted);margin-right:4px;">Năm:</span>';
@@ -1919,9 +2060,6 @@ export function buildStandaloneIphoneHtml(
       // Render #Tag strip
       let tagHtml = '<span style="font-size:12px;font-weight:700;color:var(--muted);margin-right:4px;">#Tag:</span>';
       tagHtml += '<button class="chip-btn ' + (selectedCategory === 'ALL' ? 'active-dark' : '') + '" onclick="setCategory(\\'ALL\\')">Tất cả (' + transactions.length + ')</button>';
-      tagHtml += '<button class="chip-btn amber ' + (selectedCategory === 'UNCLEAR' ? 'active' : '') + '" onclick="setCategory(\\'UNCLEAR\\')">' +
-        '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>' +
-        '<span>Nội dung không rõ / chưa xác định (' + unclearList.length + ')</span></button>';
       ALL_CATEGORIES.forEach(cat => {
         tagHtml += '<button class="chip-btn ' + (selectedCategory === cat ? 'active-dark' : '') + '" onclick="setCategory(\\'' + cat + '\\')">' + escapeHtml(cat) + '</button>';
       });
@@ -1932,9 +2070,7 @@ export function buildStandaloneIphoneHtml(
       const filtered = transactions.filter(t => {
         if (selectedYear !== 'ALL' && Number(t.year) !== Number(selectedYear)) return false;
         if (selectedMonth !== 'ALL' && Number(t.month) !== Number(selectedMonth)) return false;
-        if (selectedCategory === 'UNCLEAR') {
-          if (!t.isUnclear) return false;
-        } else if (selectedCategory !== 'ALL' && t.category !== selectedCategory) {
+        if (selectedCategory !== 'ALL' && t.category !== selectedCategory) {
           return false;
         }
         if (directionFilter === 'IN' && t.credit <= 0) return false;
@@ -1997,14 +2133,6 @@ export function buildStandaloneIphoneHtml(
       document.getElementById('sub-meal-ot-cnt').textContent = 'Ăn ca: +' + fmtVND(mealTotal) + ' · NG: +' + fmtVND(otTotal);
       document.getElementById('sub-fee').textContent = '-' + fmtVND(feeTotal + overdraftTotal);
       document.getElementById('sub-fee-cnt').textContent = feeCount + ' giao dịch';
-
-      // Unclear alert in Overview
-      const alertBox = document.getElementById('overview-unclear-alert');
-      alertBox.classList.toggle('hidden', unclearList.length === 0);
-      document.getElementById('overview-unclear-title').textContent =
-        'Phát hiện ' + unclearList.length + ' giao dịch có nội dung viết tắt hoặc chưa rõ ràng';
-      document.getElementById('overview-unclear-btn').textContent =
-        'Xem & duyệt đề xuất #Tag (' + unclearList.length + ')';
 
       document.getElementById('period-view-detail-link').textContent =
         'Xem chi tiết (' + filtered.length + ') →';
@@ -2088,7 +2216,6 @@ export function buildStandaloneIphoneHtml(
               (tx.trTime ? (' · <span class="mono">' + tx.trTime + '</span>') : '') +
               ' · <strong style="color:var(--bordeaux);">' + escapeHtml(tx.category) + '</strong> · ' +
               '<span class="mono">' + escapeHtml(tx.trcd || '') + '</span>' +
-              (tx.isUnclear ? ' · <span style="color:var(--amber);font-weight:700;">Cần rà soát #Tag</span>' : '') +
             '</div>' +
           '</div>' +
           '<div style="text-align:right;flex-shrink:0;">' +
@@ -2111,7 +2238,6 @@ export function buildStandaloneIphoneHtml(
           '<td><div class="mono" style="font-weight:600;">' + escapeHtml(tx.trcd || '') + '</div><div style="font-size:11px;color:var(--muted);">' + escapeHtml(tx.trcdnm || '') + '</div></td>' +
           '<td style="white-space:normal;min-width:220px;max-width:390px;font-weight:500;">' +
             escapeHtml(tx.description) +
-            (tx.isUnclear && tx.suggestion ? ('<div style="font-size:11.5px;color:var(--amber);margin-top:3px;">Đề xuất: <strong>' + escapeHtml(tx.suggestion.suggestedCategory) + '</strong> (' + escapeHtml(tx.suggestion.reason) + ')</div>') : '') +
           '</td>' +
           '<td><select class="tag-select" onchange="changeTxCategory(\\'' + tx.id + '\\', this.value)">' + optionsHtml + '</select></td>' +
           '<td class="mono text-right text-crimson">' + (tx.debit > 0 ? ('-' + fmtVND(tx.debit)) : '—') + '</td>' +
@@ -2120,47 +2246,6 @@ export function buildStandaloneIphoneHtml(
           '<td class="mono text-right" style="font-weight:700;">' + fmtVND(tx.balance) + '</td>' +
         '</tr>';
       }).join('');
-
-      // Section 3: Unclear Transactions
-      document.getElementById('unclear-header-title').textContent =
-        'Giao dịch có nội dung không rõ ràng & đề xuất phân loại #Tag (' + unclearList.length + ')';
-      document.getElementById('btn-accept-all-unclear').classList.toggle('hidden', unclearList.length === 0);
-      document.getElementById('btn-accept-all-label').textContent =
-        'Chấp nhận tất cả đề xuất (' + unclearList.length + ')';
-
-      if (unclearList.length === 0) {
-        document.getElementById('unclear-list-container').innerHTML =
-          '<div style="padding:36px;text-align:center;color:var(--muted);font-weight:600;">Tất cả giao dịch đã được phân loại #Tag rõ ràng.</div>';
-      } else {
-        document.getElementById('unclear-list-container').innerHTML = unclearList.map(tx => {
-          const isCredit = tx.credit > 0;
-          const sugCat = tx.suggestion ? tx.suggestion.suggestedCategory : tx.category;
-          const kw = tx.suggestion && tx.suggestion.extractedKeyword ? tx.suggestion.extractedKeyword : '';
-          const optionsHtml = ALL_CATEGORIES.map(c =>
-            '<option value="' + escapeHtml(c) + '" ' + (tx.category === c ? 'selected' : '') + '>Chọn: ' + escapeHtml(c) + '</option>'
-          ).join('');
-
-          return '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:16px 12px;">' +
-            '<div style="max-width:740px;">' +
-              '<div style="font-size:12px;color:var(--muted);">' +
-                '<span class="mono" style="font-weight:700;color:var(--text);">' + tx.displayDate + '</span> · ' +
-                '<span class="mono">' + escapeHtml(tx.trcd || '') + '</span> · ' +
-                '<span class="mono ' + (isCredit ? 'text-green' : 'text-crimson') + '" style="font-weight:700;">' +
-                  (isCredit ? ('+' + fmtVND(tx.credit)) : ('-' + fmtVND(tx.debit))) +
-                '</span> · #Tag hiện tại: <strong>' + escapeHtml(tx.category) + '</strong>' +
-              '</div>' +
-              '<div style="font-size:15px;font-weight:700;margin-top:4px;">' + escapeHtml(tx.description) + '</div>' +
-              (tx.unclearReason ? ('<div style="font-size:12px;color:var(--amber);margin-top:3px;">Lý do cần rà soát: ' + escapeHtml(tx.unclearReason) + '</div>') : '') +
-              (tx.suggestion ? ('<div style="font-size:13px;margin-top:4px;">Đề xuất phân loại: <strong style="color:var(--bordeaux);">' + escapeHtml(sugCat) + '</strong> — ' + escapeHtml(tx.suggestion.reason) + '</div>') : '') +
-            '</div>' +
-            '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
-              '<button class="btn btn-primary" style="min-height:36px;padding:7px 13px;font-size:12px;" onclick="acceptSingleSuggestion(\\'' + tx.id + '\\', false)">Gán "' + escapeHtml(sugCat) + '"</button>' +
-              (kw ? ('<button class="btn btn-dark" style="min-height:36px;padding:7px 13px;font-size:12px;" onclick="acceptSingleSuggestion(\\'' + tx.id + '\\', true)">Gán & lưu từ khóa "' + escapeHtml(kw) + '"</button>') : '') +
-              '<select class="tag-select" onchange="changeTxCategory(\\'' + tx.id + '\\', this.value)">' + optionsHtml + '</select>' +
-            '</div>' +
-          '</div>';
-        }).join('');
-      }
 
       // Section 4: #Tag Rules Grid
       document.getElementById('rules-grid-container').innerHTML = rules.map(r => {
@@ -2190,10 +2275,23 @@ export function buildStandaloneIphoneHtml(
     }
 
     // Boot application
-    if (securityConfig && securityConfig.enabled) {
-      lockScreenNow();
-    }
-    renderAll();
+    (async function bootApp() {
+      if (securityConfig && securityConfig.pinFallback) {
+        const legacy = String(securityConfig.pinFallback).trim();
+        delete securityConfig.pinFallback;
+        if (legacy && !securityConfig.pinHash) {
+          const hashed = await hashPinPBKDF2(legacy);
+          securityConfig.pinHash = hashed.pinHash;
+          securityConfig.pinSalt = hashed.pinSalt;
+          securityConfig.pinIterations = hashed.pinIterations;
+        }
+        saveState();
+      }
+      if (securityConfig && securityConfig.enabled && (securityConfig.registeredDeviceLabel || securityConfig.pinHash)) {
+        lockScreenNow();
+      }
+      renderAll();
+    })();
   </script>
 </body>
 </html>`;
