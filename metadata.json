@@ -1,0 +1,6 @@
+{
+  "name": "Agribank IPCAS Ledger & Offline HTML Exporter",
+  "description": "Hệ thống quản lý sao kê tài khoản Agribank IPCAS (2011-2025), tự động phân loại giao dịch (Lương, Thưởng, Phí dịch vụ) và xuất file HTML chạy độc lập Offline trên iPhone.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
