@@ -126,26 +126,20 @@ export default function App() {
   const [isParsingExcel, setIsParsingExcel] = useState<boolean>(false);
   const [appendMode, setAppendMode] = useState<boolean>(false);
   const [loadMenuOpen, setLoadMenuOpen] = useState<boolean>(false);
-  const [lockMenuOpen, setLockMenuOpen] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const loadMenuRef = useRef<HTMLDivElement | null>(null);
-  const lockMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!loadMenuOpen && !lockMenuOpen) return;
+    if (!loadMenuOpen) return;
     const handleOutsideClick = (event: MouseEvent) => {
       if (loadMenuRef.current && !loadMenuRef.current.contains(event.target as Node)) {
         setLoadMenuOpen(false);
-      }
-      if (lockMenuRef.current && !lockMenuRef.current.contains(event.target as Node)) {
-        setLockMenuOpen(false);
       }
     };
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setLoadMenuOpen(false);
-        setLockMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
@@ -154,7 +148,7 @@ export default function App() {
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [loadMenuOpen, lockMenuOpen]);
+  }, [loadMenuOpen]);
 
   // Rule Editor & Add Custom Tag State
   const [newKeywordByRule, setNewKeywordByRule] = useState<Record<string, string>>({});
@@ -185,6 +179,68 @@ export default function App() {
     // Ensure any legacy stored config is normalized without PIN fields
     saveSecurityConfig(loadSecurityConfig());
   }, []);
+
+  // Automatically lock screen after 1 minute of user inactivity (mouse move, click, touch, key, scroll)
+  useEffect(() => {
+    if (isLocked) return;
+
+    const IDLE_LOCK_TIMEOUT_MS = 60_000;
+    let timeoutId: number | null = null;
+    let lastActivityAt = Date.now();
+
+    const triggerAutoLock = () => {
+      setLoadMenuOpen(false);
+      setAddTagModalOpen(false);
+      setUnlockPinInput('');
+      setAuthMessage(null);
+      setIsLocked(true);
+    };
+
+    const resetIdleTimer = () => {
+      lastActivityAt = Date.now();
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+      }
+      timeoutId = window.setTimeout(triggerAutoLock, IDLE_LOCK_TIMEOUT_MS);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (Date.now() - lastActivityAt >= IDLE_LOCK_TIMEOUT_MS) {
+          triggerAutoLock();
+        } else {
+          resetIdleTimer();
+        }
+      }
+    };
+
+    const activityEvents: Array<keyof WindowEventMap> = [
+      'mousemove',
+      'mousedown',
+      'click',
+      'keydown',
+      'touchstart',
+      'pointerdown',
+      'scroll',
+      'wheel'
+    ];
+
+    activityEvents.forEach((evt) => {
+      window.addEventListener(evt, resetIdleTimer, { capture: true, passive: true });
+    });
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    resetIdleTimer();
+
+    return () => {
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+      }
+      activityEvents.forEach((evt) => {
+        window.removeEventListener(evt, resetIdleTimer, { capture: true });
+      });
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isLocked]);
 
   const updateSecurityConfig = (next: SecurityAuthConfig) => {
     setSecurityConfig(next);
@@ -971,53 +1027,6 @@ export default function App() {
                       Ghép thêm file sao kê của năm khác
                     </div>
                   </div>
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div ref={lockMenuRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setLockMenuOpen((prev) => !prev)}
-              aria-expanded={lockMenuOpen}
-              aria-haspopup="menu"
-              title="Khóa màn hình & đăng ký Face ID / Passkey"
-              aria-label="Khóa màn hình"
-              className="p-2 text-white/90 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl transition-colors min-h-[38px] min-w-[38px] flex items-center justify-center cursor-pointer"
-            >
-              <Lock className="w-4 h-4" />
-            </button>
-
-            {lockMenuOpen && (
-              <div
-                role="menu"
-                className="absolute right-0 mt-2 w-60 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 z-50 text-slate-800 dark:text-slate-100"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setLockMenuOpen(false);
-                    setIsLocked(true);
-                  }}
-                  className="w-full px-3.5 py-2.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-2.5 cursor-pointer text-xs sm:text-sm font-semibold"
-                >
-                  <Lock className="w-4 h-4 text-[#9B1B30] dark:text-[#f0657b] shrink-0" />
-                  <span>Khóa màn hình ngay</span>
-                </button>
-                <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setLockMenuOpen(false);
-                    setActiveSection('security');
-                  }}
-                  className="w-full px-3.5 py-2.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-2.5 cursor-pointer text-xs sm:text-sm font-medium"
-                >
-                  <Fingerprint className="w-4 h-4 text-slate-500 shrink-0" />
-                  <span>Đăng ký Face ID / Passkey</span>
                 </button>
               </div>
             )}

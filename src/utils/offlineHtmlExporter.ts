@@ -1072,23 +1072,6 @@ export function buildStandaloneIphoneHtml(
           </div>
         </div>
 
-        <div class="dropdown-wrap" id="lock-dropdown-wrap">
-          <button class="header-icon-btn" onclick="handleHeaderLockClick(event)" title="Khóa màn hình & đăng ký Face ID / Passkey" aria-label="Khóa màn hình">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          </button>
-          <div id="lock-dropdown-menu" class="dropdown-menu hidden" style="width:235px;">
-            <button class="dropdown-item" onclick="closeLockMenu(); lockScreenNow()">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--bordeaux)" stroke-width="2.2" style="flex-shrink:0;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-              <div style="font-size:13px;font-weight:700;">Khóa màn hình ngay</div>
-            </button>
-            <div class="dropdown-divider"></div>
-            <button class="dropdown-item" onclick="closeLockMenu(); switchSection('security')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" style="flex-shrink:0;"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M2 12a10 10 0 0 1 18-6"/></svg>
-              <div style="font-size:13px;font-weight:600;">Đăng ký Face ID / Passkey</div>
-            </button>
-          </div>
-        </div>
-
         <button class="header-icon-btn" onclick="toggleTheme()" title="Chuyển đổi giao diện sáng / tối" aria-label="Đổi giao diện sáng tối">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         </button>
@@ -1608,7 +1591,6 @@ export function buildStandaloneIphoneHtml(
 
     function toggleLoadMenu(e) {
       if (e) e.stopPropagation();
-      closeLockMenu();
       const menu = document.getElementById('load-dropdown-menu');
       if (menu) menu.classList.toggle('hidden');
     }
@@ -1618,28 +1600,11 @@ export function buildStandaloneIphoneHtml(
       if (menu) menu.classList.add('hidden');
     }
 
-    function handleHeaderLockClick(e) {
-      if (e) e.stopPropagation();
-      closeLoadMenu();
-      const menu = document.getElementById('lock-dropdown-menu');
-      if (menu) menu.classList.toggle('hidden');
-    }
-
-    function closeLockMenu() {
-      const menu = document.getElementById('lock-dropdown-menu');
-      if (menu) menu.classList.add('hidden');
-    }
-
     document.addEventListener('click', function (e) {
       const wrap = document.getElementById('load-dropdown-wrap');
       const menu = document.getElementById('load-dropdown-menu');
       if (wrap && menu && !wrap.contains(e.target)) {
         menu.classList.add('hidden');
-      }
-      const lWrap = document.getElementById('lock-dropdown-wrap');
-      const lMenu = document.getElementById('lock-dropdown-menu');
-      if (lWrap && lMenu && !lWrap.contains(e.target)) {
-        lMenu.classList.add('hidden');
       }
     });
 
@@ -2238,7 +2203,55 @@ export function buildStandaloneIphoneHtml(
     }
 
     // SECURITY & BIOMETRICS (WebAuthn + fixed PBKDF2-SHA256 master password verifier)
+    const IDLE_LOCK_TIMEOUT_MS = 60000;
+    let idleLockTimer = null;
+    let lastActivityAt = Date.now();
+
+    function isLockScreenVisible() {
+      const overlay = document.getElementById('lock-overlay');
+      return !overlay || !overlay.classList.contains('hidden');
+    }
+
+    function clearIdleLockTimer() {
+      if (idleLockTimer !== null) {
+        clearTimeout(idleLockTimer);
+        idleLockTimer = null;
+      }
+    }
+
+    function resetIdleLockTimer() {
+      if (isLockScreenVisible()) {
+        clearIdleLockTimer();
+        return;
+      }
+      lastActivityAt = Date.now();
+      clearIdleLockTimer();
+      idleLockTimer = setTimeout(function () {
+        if (!isLockScreenVisible()) {
+          lockScreenNow();
+        }
+      }, IDLE_LOCK_TIMEOUT_MS);
+    }
+
+    function initIdleAutoLock() {
+      ['mousemove', 'mousedown', 'click', 'keydown', 'touchstart', 'pointerdown', 'scroll', 'wheel'].forEach(function (evt) {
+        window.addEventListener(evt, resetIdleLockTimer, { capture: true, passive: true });
+      });
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && !isLockScreenVisible()) {
+          if (Date.now() - lastActivityAt >= IDLE_LOCK_TIMEOUT_MS) {
+            lockScreenNow();
+          } else {
+            resetIdleLockTimer();
+          }
+        }
+      });
+    }
+
     function lockScreenNow() {
+      clearIdleLockTimer();
+      closeLoadMenu();
+      closeAddTagModal();
       const errEl = document.getElementById('lock-error');
       errEl.classList.add('hidden');
       document.getElementById('lock-pin-input').value = '';
@@ -2306,6 +2319,7 @@ export function buildStandaloneIphoneHtml(
           failedPinAttempts = 0;
           pinLockoutUntil = 0;
           document.getElementById('lock-overlay').classList.add('hidden');
+          resetIdleLockTimer();
           showToast('Đã xác thực sinh trắc học thành công.');
         }
       } catch (e) {
@@ -2341,6 +2355,7 @@ export function buildStandaloneIphoneHtml(
         document.getElementById('lock-pin-input').value = '';
         errEl.classList.add('hidden');
         document.getElementById('lock-overlay').classList.add('hidden');
+        resetIdleLockTimer();
       } else {
         failedPinAttempts += 1;
         if (failedPinAttempts >= 5) {
@@ -2734,6 +2749,7 @@ export function buildStandaloneIphoneHtml(
     // Boot application
     (function bootApp() {
       saveState();
+      initIdleAutoLock();
       lockScreenNow();
       renderAll();
     })();
