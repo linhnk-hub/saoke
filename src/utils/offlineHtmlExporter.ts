@@ -883,6 +883,116 @@ export function buildStandaloneIphoneHtml(
       transform: scale(1.1);
     }
 
+    /* AI FILTER, ADD TAG MODAL & HEADER TOTALS */
+    .btn-ai {
+      background: var(--card-subtle);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+    .btn-ai:hover {
+      border-color: var(--bordeaux);
+      color: var(--bordeaux);
+    }
+    .btn-ai.active {
+      background: var(--bordeaux);
+      border-color: var(--bordeaux);
+      color: #FFFFFF;
+      box-shadow: var(--shadow-bordeaux);
+    }
+    .ai-banner {
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--bordeaux-soft);
+      border: 1px solid rgba(155, 27, 48, 0.25);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .col-total-out {
+      margin-top: 2px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--crimson);
+      white-space: nowrap;
+    }
+    .col-total-in {
+      margin-top: 2px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--green);
+      white-space: nowrap;
+    }
+    .ai-reason {
+      margin-top: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--bordeaux);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .dark .ai-reason {
+      color: var(--gold-bright);
+    }
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(9, 13, 22, 0.65);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-box {
+      width: 100%;
+      max-width: 500px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.35);
+      overflow: hidden;
+    }
+    .modal-head {
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .modal-body {
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .dir-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .dir-btn {
+      padding: 9px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-subtle);
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .dir-btn.active {
+      background: var(--bordeaux);
+      border-color: var(--bordeaux);
+      color: #FFFFFF;
+    }
+
     /* LOCK SCREEN OVERLAY */
     .lock-overlay {
       position: fixed;
@@ -999,7 +1109,7 @@ export function buildStandaloneIphoneHtml(
 
     <!-- PRIMARY 4 KPIs: Tổng thu nhập, Tổng chi tiêu, Số dư đầu năm, Số dư cuối năm -->
     <section class="kpi-grid-4">
-      <div class="kpi-box stagger-1">
+      <div class="kpi-box clickable stagger-1" onclick="quickFilterTag('TOTAL_INCOME')" title="Bấm để xem tất cả giao dịch Tổng thu nhập">
         <div class="kpi-head">
           <span class="kpi-label">Tổng thu nhập (lương, phụ cấp, ăn ca, ngoài giờ)</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2.2"><line x1="7" y1="7" x2="17" y2="17"/><polyline points="17 7 17 17 7 17"/></svg>
@@ -1065,11 +1175,22 @@ export function buildStandaloneIphoneHtml(
       <div class="filter-strip" id="year-strip"></div>
       <div class="filter-strip hidden" id="month-strip" style="padding-top:8px;border-top:1px solid var(--border);"></div>
       <div style="display:flex;flex-direction:column;gap:10px;padding-top:10px;border-top:1px solid var(--border);">
-        <div class="search-wrap" style="width:100%;">
-          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="search" id="global-search" class="search-input" placeholder="Tìm nội dung (rem), số tiền, mã giao dịch..." oninput="renderAll()" />
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <div class="search-wrap" style="flex:1;min-width:220px;">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="global-search" class="search-input" placeholder="Tìm nội dung (rem), số tiền, mã giao dịch..." oninput="renderAll()" />
+          </div>
+          <button type="button" id="ai-filter-toggle-btn" class="btn btn-ai" onclick="toggleAiTagFilter()" title="Tìm các giao dịch có nội dung gần nghĩa hoặc viết tắt phù hợp với #Tag đang chọn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+            <span>Bộ lọc AI</span>
+          </button>
+          <button type="button" class="btn btn-dark" onclick="openAddTagModal()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>Thêm tag mới</span>
+          </button>
         </div>
         <div class="filter-strip" id="tag-filter-strip"></div>
+        <div id="ai-filter-banner" class="ai-banner hidden"></div>
       </div>
     </section>
 
@@ -1144,7 +1265,7 @@ export function buildStandaloneIphoneHtml(
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;">
           <div>
             <div style="font-size:16.5px;font-weight:700;" id="ledger-title">Chi tiết giao dịch sao kê</div>
-            <div style="font-size:12px;color:var(--muted);">Các cột chuẩn: Ngày (trdt), Mã giao dịch (trcd), Diễn giải (rem), Số tiền (acctccyamt), Số dư trước (bftrbal) & sau giao dịch (aftrbal)</div>
+            <div style="font-size:12px;color:var(--muted);">Các cột chuẩn: Ngày (trdt), Diễn giải (rem), Phân loại #Tag, Tiền ra (-), Tiền vào (+), Số dư trước (bftrbal) & sau giao dịch (aftrbal)</div>
           </div>
           <div style="display:flex;gap:6px;background:var(--card-subtle);padding:4px;border-radius:12px;">
             <button class="chip-btn active" id="dir-ALL" onclick="setDirection('ALL')">Tất cả</button>
@@ -1156,14 +1277,19 @@ export function buildStandaloneIphoneHtml(
           <table>
             <thead>
               <tr>
-                <th>Ngày (trdt)</th>
-                <th>Mã giao dịch (trcd)</th>
-                <th>Diễn giải (rem)</th>
-                <th>Phân loại #Tag</th>
-                <th class="text-right">Tiền ra (-)</th>
-                <th class="text-right">Tiền vào (+)</th>
-                <th class="text-right">Số dư trước (bftrbal)</th>
-                <th class="text-right">Số dư sau (aftrbal)</th>
+                <th style="vertical-align:top;">Ngày (trdt)</th>
+                <th style="vertical-align:top;">Diễn giải (rem)</th>
+                <th style="vertical-align:top;">Phân loại #Tag</th>
+                <th class="text-right" style="vertical-align:top;">
+                  <div>Tiền ra (-)</div>
+                  <div id="ledger-total-out" class="mono col-total-out">0 ₫</div>
+                </th>
+                <th class="text-right" style="vertical-align:top;">
+                  <div>Tiền vào (+)</div>
+                  <div id="ledger-total-in" class="mono col-total-in">0 ₫</div>
+                </th>
+                <th class="text-right" style="vertical-align:top;">Số dư trước (bftrbal)</th>
+                <th class="text-right" style="vertical-align:top;">Số dư sau (aftrbal)</th>
               </tr>
             </thead>
             <tbody id="ledger-tbody"></tbody>
@@ -1182,10 +1308,16 @@ export function buildStandaloneIphoneHtml(
             Hệ thống tự động quét cột <code>rem</code>, <code>trcd</code> và <code>trcdnm</code> để phân loại chính xác từng dòng sao kê.
           </div>
         </div>
-        <button class="btn btn-primary" onclick="reclassifyAllTransactions()">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-          <span>Áp dụng & phân loại lại toàn bộ</span>
-        </button>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <button class="btn btn-dark" onclick="openAddTagModal()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>Thêm tag mới</span>
+          </button>
+          <button class="btn btn-primary" onclick="reclassifyAllTransactions()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            <span>Áp dụng & phân loại lại toàn bộ</span>
+          </button>
+        </div>
       </section>
 
       <div id="rules-grid-container" class="rules-grid"></div>
@@ -1261,13 +1393,59 @@ export function buildStandaloneIphoneHtml(
     </button>
   </nav>
 
+  <!-- Modal: Thêm tag mới + AI gợi ý từ khóa -->
+  <div id="add-tag-modal" class="modal-overlay hidden" onclick="closeAddTagModal()">
+    <div class="modal-box animate-modal" onclick="event.stopPropagation()">
+      <div class="modal-head">
+        <div style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--bordeaux)" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>Thêm #Tag mới</span>
+        </div>
+        <button class="btn" style="min-height:32px;padding:4px 10px;" onclick="closeAddTagModal()">✕</button>
+      </div>
+      <form class="modal-body" onsubmit="createCustomTag(event)">
+        <div>
+          <label style="display:block;font-size:12px;font-weight:700;margin-bottom:6px;">Tên #Tag mới</label>
+          <input type="text" id="new-tag-name" class="search-input no-icon" required placeholder="Ví dụ: Điện nước, Học phí, Y tế, Thuế TNCN..." />
+        </div>
+        <div>
+          <label style="display:block;font-size:12px;font-weight:700;margin-bottom:6px;">Chiều dòng tiền áp dụng</label>
+          <div class="dir-grid">
+            <button type="button" id="nt-dir-OUT" class="dir-btn active" onclick="setNewTagDir('OUT')">Tiền ra (-)</button>
+            <button type="button" id="nt-dir-IN" class="dir-btn" onclick="setNewTagDir('IN')">Tiền vào (+)</button>
+            <button type="button" id="nt-dir-BOTH" class="dir-btn" onclick="setNewTagDir('BOTH')">Cả 2 chiều</button>
+          </div>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+            <label style="font-size:12px;font-weight:700;">Từ khóa nhận diện (ngăn cách bởi dấu phẩy)</label>
+            <button type="button" class="chip-btn" style="min-height:28px;font-size:11px;color:var(--bordeaux);background:var(--bordeaux-soft);" onclick="runAiKeywordSuggestion()">✨ AI gợi ý từ khóa</button>
+          </div>
+          <textarea id="new-tag-keywords" rows="3" class="search-input no-icon mono" style="height:auto;padding:10px 12px;font-size:12px;" placeholder="Ví dụ: dien luc, evn, tien dien, hoa don dien..."></textarea>
+          <div id="new-tag-ai-hint" class="hidden" style="margin-top:5px;font-size:11px;font-weight:600;color:var(--green);"></div>
+        </div>
+        <div>
+          <label style="display:block;font-size:12px;font-weight:700;margin-bottom:6px;">Mô tả ngắn (tùy chọn)</label>
+          <input type="text" id="new-tag-desc" class="search-input no-icon" placeholder="Ghi chú mục đích phân loại cho #Tag này..." />
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+          <button type="button" class="btn" onclick="closeAddTagModal()">Hủy</button>
+          <button type="submit" class="btn btn-primary">+ Lưu #Tag & lọc AI</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script id="ipcas-offline-payload" type="application/json">${safeDataJson}</script>
   <script>
-    const ALL_CATEGORIES = [
+    const INCOME_CATEGORIES = ['Lương', 'Thưởng & Phụ cấp', 'Ăn ca', 'Ngoài giờ'];
+    const DEFAULT_CATEGORIES = [
       'Lương',
       'Thưởng & Phụ cấp',
       'Ăn ca',
       'Ngoài giờ',
+      'Đoàn phí',
+      'Ủng hộ',
       'Phí dịch vụ',
       'Lãi tiền gửi',
       'Lãi thấu chi',
@@ -1276,11 +1454,72 @@ export function buildStandaloneIphoneHtml(
       'Khác'
     ];
 
+    const BUILTIN_EXTRA_RULES = [
+      {
+        id: 'rule-union-fee',
+        category: 'Đoàn phí',
+        keywords: ['doan phi', 'dong doan phi', 'thu doan phi', 'cong doan', 'phi cong doan', 'quy cong doan', 'kpcd', 'cdcs', 'chi doan', 'dang phi', 'hoi phi'],
+        direction: 'OUT',
+        priority: 95,
+        description: 'Nhận diện các khoản đóng đoàn phí, công đoàn, đảng phí, hội phí định kỳ'
+      },
+      {
+        id: 'rule-donation',
+        category: 'Ủng hộ',
+        keywords: ['ung ho', 'quyen gop', 'dong gop', 'tu thien', 'thien nguyen', 'nhan dao', 'cuu tro', 'bao lu', 'mien trung', 'vi nguoi ngheo', 'den on dap nghia', 'mat tran to quoc', 'mttq', 'chu thap do', 'khuyen hoc'],
+        direction: 'OUT',
+        priority: 93,
+        description: 'Nhận diện các khoản ủng hộ, quyên góp từ thiện, bão lụt, vì người nghèo, đền ơn đáp nghĩa'
+      }
+    ];
+
+    const AI_SEMANTIC_CONCEPTS = [
+      { triggers: ['doan phi', 'cong doan', 'dang phi', 'hoi phi'], synonyms: ['doan phi', 'cong doan', 'cdcs', 'kpcd', 'chi doan', 'doan vien', 'dang phi', 'hoi phi', 'phi cd', 'dp thang', 'dp quy'] },
+      { triggers: ['ung ho', 'tu thien', 'quyen gop', 'thien nguyen'], synonyms: ['ung ho', 'quyen gop', 'dong gop', 'tu thien', 'thien nguyen', 'nhan dao', 'cuu tro', 'bao lu', 'mien trung', 'vi nguoi ngheo', 'den on dap nghia', 'mttq', 'mat tran to quoc', 'chu thap do', 'khuyen hoc', 'hoan canh kho khan', 'tai tro'] },
+      { triggers: ['dien', 'nuoc', 'internet', 'vien thong', 'hoa don'], synonyms: ['evn', 'tien dien', 'dien luc', 'cap nuoc', 'tien nuoc', 'sawaco', 'vnpt', 'fpt', 'viettel', 'mobifone', 'vinaphone', 'internet', 'wifi', 'cuoc dt', 'dien thoai'] },
+      { triggers: ['hoc phi', 'giao duc', 'truong hoc', 'hoc tap'], synonyms: ['hoc phi', 'ban tru', 'sach vo', 'dong phuc', 'truong', 'hoc them', 'anh van', 'khuyen hoc', 'hoc bong'] },
+      { triggers: ['y te', 'suc khoe', 'benh vien', 'kham benh'], synonyms: ['benh vien', 'phong kham', 'nha thuoc', 'y te', 'kham benh', 'xet nghiem', 'medlatec', 'pharmacity', 'long chau', 'bhyt', 'vien phi'] },
+      { triggers: ['bao hiem', 'bhxh', 'bhyt'], synonyms: ['bao hiem', 'bhxh', 'bhyt', 'bhtn', 'prudential', 'manulife', 'baoviet', 'dai ich', 'aia'] },
+      { triggers: ['thue', 'tncn', 'kho bac'], synonyms: ['thue', 'tncn', 'thu nhap ca nhan', 'kho bac', 'nop thue', 'quyet toan thue', 'pit'] },
+      { triggers: ['luong', 'thu nhap', 'bsl'], synonyms: ['luong', 'chi luong', 'truy linh', 'tam ung', 'bsl', 'salary', 'payroll', 'luong ky 1', 'luong ky 2', 'luong v2'] },
+      { triggers: ['thuong', 'phu cap', 'phuc loi'], synonyms: ['thuong', 'phu cap', 'phuc loi', 'trang phuc', 'bsl', 'happy new year', 'tet', '30/04', '01/05', '2/9', '2.9', 'khen thuong', 'boi duong', 'cong tac phi', 'tro cap', 'ho tro'] },
+      { triggers: ['an ca', 'an trua', 'com'], synonyms: ['an ca', 'an trua', 'tien an', 'chi an ca', 'phuc loi an'] },
+      { triggers: ['ngoai gio', 'tang ca', 'lam them'], synonyms: ['ngoai gio', 'tang ca', 'lam them gio', 'overtime', 'truc le'] },
+      { triggers: ['phi dich vu', 'phi ngan hang', 'sms'], synonyms: ['fee', 'sms', 'annual fee', 'phi ql', 'phi duy tri', 'emobile', 'e-mobile', 'vat phi', 'service charge'] },
+      { triggers: ['rut tien', 'atm', 'tien mat'], synonyms: ['atm', 'cdm', 'rut tien', 'rut tm', 'linh tien mat', 'cash'] }
+    ];
+
+    function normalizeVn(str) {
+      if (!str) return '';
+      return String(str)
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\\u0300-\\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/[^a-z0-9\\s/.-]/g, ' ')
+        .replace(/\\s+/g, ' ')
+        .trim();
+    }
+
+    function mergeBuiltInRules(savedRules) {
+      const list = Array.isArray(savedRules) ? [...savedRules] : [];
+      const seenCats = new Set(list.map(r => normalizeVn(r.category)));
+      const mergedFromPayload = [...(initialPayload.rules || []), ...BUILTIN_EXTRA_RULES];
+      mergedFromPayload.forEach(def => {
+        const nc = normalizeVn(def.category);
+        if (nc && !seenCats.has(nc)) {
+          seenCats.add(nc);
+          list.push(def);
+        }
+      });
+      return list;
+    }
+
     const STORAGE_PREFIX = 'saoke_mobile_packaged_v2_';
     const initialPayload = JSON.parse(document.getElementById('ipcas-offline-payload').textContent);
 
     let transactions = loadLocal('tx') || initialPayload.transactions || [];
-    let rules = loadLocal('rules') || initialPayload.rules || [];
+    let rules = mergeBuiltInRules(loadLocal('rules') || initialPayload.rules || []);
     let metadata = loadLocal('meta') || initialPayload.metadata || { statementPeriod: 'Năm 2011', totalSheets: 1 };
     let securityConfig = { enabled: true, ...(loadLocal('sec') || initialPayload.securityConfig || {}) };
 
@@ -1295,8 +1534,10 @@ export function buildStandaloneIphoneHtml(
     let selectedYear = 'ALL';
     let selectedMonth = 'ALL';
     let selectedCategory = 'ALL';
+    let aiTagFilter = false;
     let directionFilter = 'ALL';
     let appendUploadMode = false;
+    let newTagDirection = 'OUT';
 
     function loadLocal(key) {
       try {
@@ -1470,6 +1711,26 @@ export function buildStandaloneIphoneHtml(
       renderAll();
     }
 
+    function getAllCategories() {
+      const list = [...DEFAULT_CATEGORIES];
+      const seen = new Set(list.map(c => normalizeVn(c)));
+      rules.forEach(r => {
+        const n = normalizeVn(r.category);
+        if (n && !seen.has(n)) {
+          seen.add(n);
+          list.push(r.category);
+        }
+      });
+      transactions.forEach(t => {
+        const n = normalizeVn(t.category);
+        if (n && !seen.has(n)) {
+          seen.add(n);
+          list.push(t.category);
+        }
+      });
+      return list;
+    }
+
     function setCategory(cat) {
       selectedCategory = cat;
       renderAll();
@@ -1481,6 +1742,11 @@ export function buildStandaloneIphoneHtml(
       renderAll();
     }
 
+    function toggleAiTagFilter() {
+      aiTagFilter = !aiTagFilter;
+      renderAll();
+    }
+
     function setDirection(dir) {
       directionFilter = dir;
       ['ALL', 'IN', 'OUT'].forEach(d => {
@@ -1489,15 +1755,194 @@ export function buildStandaloneIphoneHtml(
       renderAll();
     }
 
+    function buildAiConceptTokens(category, rule) {
+      const normCat = normalizeVn(category);
+      const tokens = new Set();
+      if (normCat) tokens.add(normCat);
+      const words = normCat.split(/\\s+/).filter(w => w.length >= 2);
+      if (words.length >= 2) {
+        const acr = words.map(w => w[0]).join('');
+        if (acr.length >= 2) tokens.add(acr);
+      }
+      (rule && rule.keywords ? rule.keywords : []).forEach(kw => {
+        const n = normalizeVn(kw);
+        if (n) tokens.add(n);
+      });
+      AI_SEMANTIC_CONCEPTS.forEach(c => {
+        const hit = c.triggers.some(t => normCat.includes(t) || t.includes(normCat) || (rule && rule.keywords || []).some(k => normalizeVn(k).includes(t)));
+        if (hit) c.synonyms.forEach(s => tokens.add(s));
+      });
+      return Array.from(tokens);
+    }
+
+    function evaluateAiTagMatch(tx, targetCategory, allRules) {
+      if (targetCategory === 'ALL') return { matched: true, isDirectCategory: true };
+      if (targetCategory === 'TOTAL_INCOME') {
+        if (INCOME_CATEGORIES.includes(tx.category)) {
+          return { matched: true, isDirectCategory: true, reason: 'Thuộc nhóm thu nhập (' + tx.category + ')' };
+        }
+        if (tx.credit > 0) {
+          const norm = normalizeVn((tx.description || '') + ' ' + (tx.trcdnm || ''));
+          if (['luong', 'truy linh', 'bsl', 'thuong', 'phu cap', 'an ca', 'ngoai gio', 'tang ca', 'boi duong', 'trang phuc'].some(k => norm.includes(k))) {
+            return { matched: true, isDirectCategory: false, reason: 'AI nhận diện khoản tiền vào có dấu hiệu thu nhập' };
+          }
+        }
+        return { matched: false, isDirectCategory: false };
+      }
+      if (tx.category === targetCategory) {
+        return { matched: true, isDirectCategory: true, reason: 'Đã gắn #Tag "' + targetCategory + '"' };
+      }
+      const rule = allRules.find(r => normalizeVn(r.category) === normalizeVn(targetCategory));
+      if (rule) {
+        if (rule.direction === 'IN' && tx.credit <= 0) return { matched: false, isDirectCategory: false };
+        if (rule.direction === 'OUT' && tx.debit <= 0) return { matched: false, isDirectCategory: false };
+      }
+      const normText = normalizeVn((tx.description || '') + ' ' + (tx.trcd || '') + ' ' + (tx.trcdnm || ''));
+      const compactText = normText.replace(/[\\s/.-]+/g, '');
+      const tokens = buildAiConceptTokens(targetCategory, rule);
+      for (const token of tokens) {
+        if (token.length < 2) continue;
+        if (token.length <= 3) {
+          const esc = token.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&');
+          const re = new RegExp('(?:^|\\\\s)' + esc + '(?:$|\\\\s)');
+          if (re.test(normText)) {
+            return { matched: true, isDirectCategory: false, reason: 'AI nhận diện mã viết tắt "' + token + '" phù hợp với #Tag "' + targetCategory + '"' };
+          }
+          continue;
+        }
+        const compactTok = token.replace(/[\\s/.-]+/g, '');
+        if (normText.includes(token) || (compactTok.length >= 5 && compactText.includes(compactTok))) {
+          return { matched: true, isDirectCategory: false, reason: 'AI phát hiện ngữ nghĩa "' + token + '" phù hợp với #Tag "' + targetCategory + '"' };
+        }
+      }
+      const words = normalizeVn(targetCategory).split(/\\s+/).filter(w => w.length >= 2 && !['tien', 'khoan', 'cac', 'khac'].includes(w));
+      if (words.length >= 2 && words.every(w => normText.includes(w))) {
+        return { matched: true, isDirectCategory: false, reason: 'AI khớp đầy đủ từ khóa "' + words.join(' + ') + '" của #Tag "' + targetCategory + '"' };
+      }
+      return { matched: false, isDirectCategory: false };
+    }
+
+    function openAddTagModal() {
+      document.getElementById('new-tag-name').value = '';
+      document.getElementById('new-tag-keywords').value = '';
+      document.getElementById('new-tag-desc').value = '';
+      document.getElementById('new-tag-ai-hint').classList.add('hidden');
+      setNewTagDir('OUT');
+      document.getElementById('add-tag-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('new-tag-name').focus(), 40);
+    }
+
+    function closeAddTagModal() {
+      document.getElementById('add-tag-modal').classList.add('hidden');
+    }
+
+    function setNewTagDir(dir) {
+      newTagDirection = dir;
+      ['OUT', 'IN', 'BOTH'].forEach(d => {
+        const btn = document.getElementById('nt-dir-' + d);
+        if (btn) btn.classList.toggle('active', d === dir);
+      });
+    }
+
+    function runAiKeywordSuggestion() {
+      const nameVal = (document.getElementById('new-tag-name').value || '').trim();
+      if (!nameVal) {
+        showToast('Hãy nhập tên #Tag trước để AI gợi ý từ khóa.');
+        return;
+      }
+      const normCat = normalizeVn(nameVal);
+      const candidates = new Set();
+      if (normCat) candidates.add(normCat);
+      const words = normCat.split(/\\s+/).filter(w => w.length >= 2);
+      if (words.length >= 2) {
+        const acr = words.map(w => w[0]).join('');
+        if (acr.length >= 2) candidates.add(acr);
+      }
+      AI_SEMANTIC_CONCEPTS.forEach(c => {
+        if (c.triggers.some(t => normCat.includes(t) || t.includes(normCat))) {
+          c.synonyms.forEach(s => candidates.add(s));
+        }
+      });
+      const candArr = Array.from(candidates);
+      const matchingTxs = transactions.filter(tx => {
+        if (newTagDirection === 'IN' && tx.credit <= 0) return false;
+        if (newTagDirection === 'OUT' && tx.debit <= 0) return false;
+        const n = normalizeVn((tx.description || '') + ' ' + (tx.trcdnm || ''));
+        return candArr.some(kw => kw.length >= 3 && n.includes(kw));
+      });
+      const kwList = candArr.slice(0, 14);
+      if (kwList.length > 0) {
+        document.getElementById('new-tag-keywords').value = kwList.join(', ');
+      }
+      const hintEl = document.getElementById('new-tag-ai-hint');
+      hintEl.textContent = 'AI đã quét dữ liệu sao kê hiện tại và tìm thấy ' + matchingTxs.length.toLocaleString('vi-VN') + ' giao dịch có thể khớp với bộ từ khóa này.';
+      hintEl.classList.remove('hidden');
+    }
+
+    function createCustomTag(e) {
+      if (e) e.preventDefault();
+      const cleanedName = (document.getElementById('new-tag-name').value || '').trim();
+      if (!cleanedName) return;
+      const rawKws = (document.getElementById('new-tag-keywords').value || '');
+      const parsedKws = rawKws.split(/[,;\\n]/).map(k => k.trim().toLowerCase()).filter(Boolean);
+      const fallbackKw = normalizeVn(cleanedName);
+      const finalKeywords = Array.from(new Set(parsedKws.length > 0 ? parsedKws : (fallbackKw ? [fallbackKw] : [])));
+      const descVal = (document.getElementById('new-tag-desc').value || '').trim();
+
+      const existing = rules.find(r => normalizeVn(r.category) === normalizeVn(cleanedName));
+      if (existing) {
+        rules = rules.map(r => r.id === existing.id ? {
+          ...r,
+          direction: newTagDirection,
+          keywords: Array.from(new Set([...(r.keywords || []), ...finalKeywords])),
+          description: descVal || r.description
+        } : r);
+      } else {
+        rules = [{
+          id: 'rule-custom-' + Date.now(),
+          category: cleanedName,
+          keywords: finalKeywords,
+          direction: newTagDirection,
+          priority: 97,
+          description: descVal || ('Nhận diện các giao dịch thuộc nhóm "' + cleanedName + '"'),
+          isCustom: true
+        }, ...rules];
+      }
+
+      selectedCategory = existing ? existing.category : cleanedName;
+      aiTagFilter = true;
+      closeAddTagModal();
+      reclassifyAllTransactions();
+      showToast('Đã thêm #Tag "' + cleanedName + '" và bật bộ lọc AI phù hợp theo tag.');
+    }
+
+    function deleteCustomTag(ruleId) {
+      const target = rules.find(r => r.id === ruleId);
+      if (!target || !target.isCustom) return;
+      rules = rules.filter(r => r.id !== ruleId);
+      if (selectedCategory === target.category) selectedCategory = 'ALL';
+      reclassifyAllTransactions();
+    }
+
+    function applyAiTagMatches(extraIds) {
+      if (!selectedCategory || selectedCategory === 'ALL' || selectedCategory === 'TOTAL_INCOME' || !extraIds || extraIds.length === 0) return;
+      const idSet = new Set(extraIds);
+      transactions = transactions.map(t => idSet.has(t.id) ? { ...t, category: selectedCategory, isUnclear: false, manualOverride: true } : t);
+      saveState();
+      renderAll();
+      showToast('Đã gán #Tag "' + selectedCategory + '" cho ' + extraIds.length + ' giao dịch AI gợi ý.');
+    }
+
     function evaluateTx(rem, trcd, trcdnm, debit, credit, currentRules) {
-      const lower = (rem + ' ' + trcd + ' ' + trcdnm).toLowerCase();
-      const sorted = [...currentRules].filter(r => r.enabled !== false).sort((a, b) => a.priority - b.priority);
+      const norm = normalizeVn(rem + ' ' + trcd + ' ' + trcdnm);
+      const sorted = [...currentRules].filter(r => r.enabled !== false).sort((a, b) => (b.priority || 0) - (a.priority || 0));
 
       for (const r of sorted) {
         if (r.direction === 'IN' && credit <= 0) continue;
         if (r.direction === 'OUT' && debit <= 0) continue;
-        for (const kw of r.keywords) {
-          if (kw && lower.includes(kw.toLowerCase())) {
+        for (const kw of (r.keywords || [])) {
+          const nKw = normalizeVn(kw);
+          if (nKw && norm.includes(nKw)) {
             const isBsl = /bsl\\s*(c\\/v|theo\\s*cv)/i.test(rem);
             const isTruyLinh = /truy\\s*linh\\s*v2/i.test(rem);
             if (isBsl) {
@@ -1540,7 +1985,7 @@ export function buildStandaloneIphoneHtml(
             suggestedCategory: 'Chuyển khoản & Thanh toán',
             confidence: 'Trung bình',
             reason: 'Giao dịch chuyển khoản cá nhân hoặc thanh toán nội bộ',
-            extractedKeyword: rem.split(/[,:-]/)[0].trim().toLowerCase()
+            extractedKeyword: String(rem || '').split(/[,:-]/)[0].trim().toLowerCase()
           }
         };
       }
@@ -1782,6 +2227,8 @@ export function buildStandaloneIphoneHtml(
         };
         selectedYear = 'ALL';
         selectedMonth = 'ALL';
+        selectedCategory = 'ALL';
+        aiTagFilter = false;
         saveState();
         renderAll();
         showToast('Đã nạp thành công ' + transactions.length.toLocaleString('vi-VN') + ' giao dịch (' + metadata.statementPeriod + ').');
@@ -1978,20 +2425,53 @@ export function buildStandaloneIphoneHtml(
         monthStrip.classList.add('hidden');
       }
 
+      const allCats = getAllCategories();
+
+      // Update Bộ lọc AI toggle state
+      const aiBtn = document.getElementById('ai-filter-toggle-btn');
+      if (aiBtn) aiBtn.classList.toggle('active', aiTagFilter);
+
       // Render #Tag strip
       let tagHtml = '<span style="font-size:12px;font-weight:700;color:var(--muted);margin-right:4px;">#Tag:</span>';
       tagHtml += '<button class="chip-btn ' + (selectedCategory === 'ALL' ? 'active-dark' : '') + '" onclick="setCategory(\\'ALL\\')">Tất cả (' + transactions.length + ')</button>';
-      ALL_CATEGORIES.forEach(cat => {
-        tagHtml += '<button class="chip-btn ' + (selectedCategory === cat ? 'active-dark' : '') + '" onclick="setCategory(\\'' + cat + '\\')">' + escapeHtml(cat) + '</button>';
+      tagHtml += '<button class="chip-btn ' + (selectedCategory === 'TOTAL_INCOME' ? 'active-dark' : '') + '" onclick="setCategory(\\'TOTAL_INCOME\\')">Tổng thu nhập</button>';
+      allCats.forEach(cat => {
+        tagHtml += '<button class="chip-btn ' + (selectedCategory === cat ? 'active-dark' : '') + '" onclick="setCategory(\\'' + escapeHtml(cat) + '\\')">' + escapeHtml(cat) + '</button>';
       });
       document.getElementById('tag-filter-strip').innerHTML = tagHtml;
+
+      // Compute AI matches if AI Filter is enabled
+      const aiMatchMap = new Map();
+      if (aiTagFilter) {
+        if (selectedCategory !== 'ALL') {
+          transactions.forEach(t => {
+            const res = evaluateAiTagMatch(t, selectedCategory, rules);
+            if (res.matched) aiMatchMap.set(t.id, res);
+          });
+        } else {
+          const candidateRules = rules.filter(r => r.category !== 'Khác' && r.category !== 'Chuyển khoản & Thanh toán');
+          transactions.forEach(t => {
+            for (const r of candidateRules) {
+              const res = evaluateAiTagMatch(t, r.category, rules);
+              if (res.matched) {
+                aiMatchMap.set(t.id, { ...res, reason: res.isDirectCategory ? undefined : res.reason });
+                break;
+              }
+            }
+          });
+        }
+      }
 
       // Filter transactions
       const q = (document.getElementById('global-search').value || '').toLowerCase().trim();
       const filtered = transactions.filter(t => {
         if (selectedYear !== 'ALL' && Number(t.year) !== Number(selectedYear)) return false;
         if (selectedMonth !== 'ALL' && Number(t.month) !== Number(selectedMonth)) return false;
-        if (selectedCategory !== 'ALL' && t.category !== selectedCategory) {
+        if (aiTagFilter) {
+          if (!aiMatchMap.has(t.id)) return false;
+        } else if (selectedCategory === 'TOTAL_INCOME') {
+          if (!INCOME_CATEGORIES.includes(t.category)) return false;
+        } else if (selectedCategory !== 'ALL' && t.category !== selectedCategory) {
           return false;
         }
         if (directionFilter === 'IN' && t.credit <= 0) return false;
@@ -2002,6 +2482,31 @@ export function buildStandaloneIphoneHtml(
         }
         return true;
       });
+
+      // Render AI filter info/action banner
+      const extraAiIds = (aiTagFilter && selectedCategory !== 'ALL' && selectedCategory !== 'TOTAL_INCOME')
+        ? filtered.filter(t => { const info = aiMatchMap.get(t.id); return info && !info.isDirectCategory; }).map(t => t.id)
+        : [];
+      const aiBannerEl = document.getElementById('ai-filter-banner');
+      if (aiBannerEl) {
+        if (aiTagFilter) {
+          const labelDesc = selectedCategory === 'ALL'
+            ? 'đang quét các giao dịch có nội dung ngữ nghĩa/viết tắt khớp với bộ #Tag hiện có'
+            : (selectedCategory === 'TOTAL_INCOME'
+              ? 'đang lọc các khoản thuộc nhóm Tổng thu nhập (bao gồm gợi ý AI)'
+              : 'đang mở rộng tìm các giao dịch phù hợp với #Tag "' + escapeHtml(selectedCategory) + '"');
+          let applyBtnHtml = '';
+          if (extraAiIds.length > 0) {
+            const idsJson = JSON.stringify(extraAiIds).replace(/"/g, '&quot;');
+            applyBtnHtml = '<button type="button" class="btn btn-primary" style="min-height:30px;padding:4px 10px;font-size:11px;" onclick="applyAiTagMatches(' + idsJson + ')">Gán #' + escapeHtml(selectedCategory) + ' cho ' + extraAiIds.length + ' dòng AI gợi ý</button>';
+          }
+          aiBannerEl.innerHTML = '<div><strong>Bộ lọc AI đang bật:</strong> ' + labelDesc + '.</div>' + applyBtnHtml;
+          aiBannerEl.classList.remove('hidden');
+        } else {
+          aiBannerEl.innerHTML = '';
+          aiBannerEl.classList.add('hidden');
+        }
+      }
 
       // Chronological sort for accurate balances & KPIs
       const chrono = [...filtered].sort((a, b) => (a.date > b.date ? 1 : a.date < b.date ? -1 : 0));
@@ -2033,7 +2538,7 @@ export function buildStandaloneIphoneHtml(
       const closingDate = chrono.length > 0 ? chrono[chrono.length - 1].displayDate : '—';
 
       const impliedOutflow = Math.max(totalDebit, openingBalance + totalCredit - closingBalance);
-      const totalSpending = (selectedCategory === 'ALL' && !q && directionFilter === 'ALL') ? impliedOutflow : totalDebit;
+      const totalSpending = (selectedCategory === 'ALL' && !aiTagFilter && !q && directionFilter === 'ALL') ? impliedOutflow : totalDebit;
 
       // Update 4 Primary KPIs
       document.getElementById('kpi-income').textContent = '+' + fmtVND(totalIncome);
@@ -2100,9 +2605,9 @@ export function buildStandaloneIphoneHtml(
         '</tr>';
       }).join('');
 
-      // Overview #Tag Summary
+      // Overview #Tag Summary (includes Tổng thu nhập at top + pinned Đoàn phí, Ủng hộ & custom tags)
       const tagMap = new Map();
-      ALL_CATEGORIES.forEach(c => tagMap.set(c, { category: c, count: 0, credit: 0, debit: 0 }));
+      allCats.forEach(c => tagMap.set(c, { category: c, count: 0, credit: 0, debit: 0 }));
       filtered.forEach(t => {
         const item = tagMap.get(t.category) || { category: t.category, count: 0, credit: 0, debit: 0 };
         item.count++;
@@ -2110,18 +2615,31 @@ export function buildStandaloneIphoneHtml(
         item.debit += t.debit;
         tagMap.set(t.category, item);
       });
-      const activeTags = Array.from(tagMap.values()).filter(x => x.count > 0);
-      document.getElementById('overview-tag-list').innerHTML = activeTags.map(item => {
-        const isPos = item.credit >= item.debit;
+      const pinnedCats = new Set(['Đoàn phí', 'Ủng hộ', ...rules.filter(r => r.isCustom).map(r => r.category)]);
+      const activeTags = Array.from(tagMap.values()).filter(x => x.count > 0 || pinnedCats.has(x.category));
+
+      const totalIncomeSummaryHtml =
+        '<div style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;background:rgba(30,107,56,0.06);border-radius:10px;padding:10px 10px;margin-bottom:4px;" onclick="quickFilterTag(\\'TOTAL_INCOME\\')">' +
+          '<div>' +
+            '<div style="font-weight:700;font-size:14px;color:var(--green);">Tổng thu nhập</div>' +
+            '<div style="font-size:12px;color:var(--muted);"><span class="mono">' + totalIncomeCount + ' giao dịch</span> · Lương, thưởng, ăn ca, ngoài giờ</div>' +
+          '</div>' +
+          '<div class="mono text-green" style="font-weight:700;font-size:14px;">+' + fmtVND(totalIncome) + '</div>' +
+        '</div>';
+
+      document.getElementById('overview-tag-list').innerHTML = totalIncomeSummaryHtml + activeTags.map(item => {
+        const ruleForCat = rules.find(r => r.category === item.category);
+        const isOutRule = ruleForCat && ruleForCat.direction === 'OUT';
+        const isPos = item.count === 0 ? !isOutRule : (item.credit >= item.debit);
         const val = isPos ? item.credit : item.debit;
-        return '<div style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;" onclick="quickFilterTag(\\'' + item.category + '\\')">' +
+        const valStr = val === 0 ? '0 ₫' : ((isPos ? '+' : '-') + fmtVND(val));
+        const valCls = val === 0 ? '' : (isPos ? 'text-green' : 'text-crimson');
+        return '<div style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;" onclick="quickFilterTag(\\'' + escapeHtml(item.category) + '\\')">' +
           '<div>' +
             '<div style="font-weight:600;font-size:14px;">' + escapeHtml(item.category) + '</div>' +
             '<div style="font-size:12px;color:var(--muted);"><span class="mono">' + item.count + ' giao dịch</span> · Bấm để lọc</div>' +
           '</div>' +
-          '<div class="mono ' + (isPos ? 'text-green' : 'text-crimson') + '" style="font-weight:700;font-size:14px;">' +
-            (isPos ? '+' : '-') + fmtVND(val) +
-          '</div>' +
+          '<div class="mono ' + valCls + '" style="font-weight:700;font-size:14px;">' + valStr + '</div>' +
         '</div>';
       }).join('');
 
@@ -2148,17 +2666,26 @@ export function buildStandaloneIphoneHtml(
         '</div>';
       }).join('');
 
-      // Section 2: Ledger Table with interactive #Tag select
+      // Section 2: Ledger Table totals under headers + interactive #Tag select (without Mã giao dịch column)
       document.getElementById('ledger-title').textContent = 'Chi tiết giao dịch sao kê (' + filtered.length.toLocaleString('vi-VN') + ' dòng)';
+      const totOutEl = document.getElementById('ledger-total-out');
+      if (totOutEl) totOutEl.textContent = totalDebit > 0 ? ('-' + fmtVND(totalDebit)) : '0 ₫';
+      const totInEl = document.getElementById('ledger-total-in');
+      if (totInEl) totInEl.textContent = totalCredit > 0 ? ('+' + fmtVND(totalCredit)) : '0 ₫';
+
       document.getElementById('ledger-tbody').innerHTML = filtered.slice(0, 600).map(tx => {
-        const optionsHtml = ALL_CATEGORIES.map(c =>
+        const aiInfo = aiMatchMap.get(tx.id);
+        const optionsHtml = allCats.map(c =>
           '<option value="' + escapeHtml(c) + '" ' + (tx.category === c ? 'selected' : '') + '>' + escapeHtml(c) + '</option>'
         ).join('');
+        const aiReasonHtml = (aiInfo && !aiInfo.isDirectCategory && aiInfo.reason)
+          ? '<div class="ai-reason">✨ ' + escapeHtml(aiInfo.reason) + '</div>'
+          : '';
         return '<tr>' +
           '<td class="mono">' + tx.displayDate + (tx.trTime ? ('<div style="font-size:11px;color:var(--muted);">' + tx.trTime + '</div>') : '') + '</td>' +
-          '<td><div class="mono" style="font-weight:600;">' + escapeHtml(tx.trcd || '') + '</div><div style="font-size:11px;color:var(--muted);">' + escapeHtml(tx.trcdnm || '') + '</div></td>' +
-          '<td style="white-space:normal;min-width:220px;max-width:390px;font-weight:500;">' +
-            escapeHtml(tx.description) +
+          '<td style="white-space:normal;min-width:240px;max-width:440px;font-weight:500;">' +
+            '<div>' + escapeHtml(tx.description) + '</div>' +
+            aiReasonHtml +
           '</td>' +
           '<td><select class="tag-select" onchange="changeTxCategory(\\'' + tx.id + '\\', this.value)">' + optionsHtml + '</select></td>' +
           '<td class="mono text-right text-crimson">' + (tx.debit > 0 ? ('-' + fmtVND(tx.debit)) : '—') + '</td>' +
@@ -2176,18 +2703,27 @@ export function buildStandaloneIphoneHtml(
             escapeHtml(kw) + ' <strong style="opacity:0.65;">×</strong>' +
           '</span>'
         ).join('');
+        const delBtnHtml = r.isCustom
+          ? '<button type="button" class="btn" style="min-height:28px;padding:3px 8px;font-size:11px;color:var(--crimson);" onclick="deleteCustomTag(\\'' + r.id + '\\')">Xóa</button>'
+          : '';
         return '<div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">' +
           '<div>' +
-            '<div style="display:flex;align-items:center;justify-content:space-between;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
               '<div style="font-size:15.5px;font-weight:700;">#Tag: ' + escapeHtml(r.category) + '</div>' +
-              '<span class="mono" style="font-size:12px;color:var(--muted);">' + dirText + ' · Ưu tiên ' + r.priority + '</span>' +
+              '<div style="display:flex;align-items:center;gap:6px;">' +
+                '<span class="mono" style="font-size:12px;color:var(--muted);">' + dirText + ' · Ưu tiên ' + r.priority + '</span>' +
+                delBtnHtml +
+              '</div>' +
             '</div>' +
             '<div style="font-size:12px;color:var(--muted);margin-top:4px;">' + escapeHtml(r.description || '') + '</div>' +
             '<div style="margin-top:12px;">' + kwHtml + '</div>' +
           '</div>' +
-          '<div style="display:flex;gap:8px;padding-top:12px;border-top:1px solid var(--border);">' +
-            '<input type="text" id="kw-input-' + r.id + '" class="search-input no-icon" style="height:38px;font-size:12.5px;" placeholder="Thêm từ khóa cho \\"' + escapeHtml(r.category) + '\\"..." onkeydown="if(event.key===\\'Enter\\')addRuleKeyword(\\'' + r.id + '\\')" />' +
-            '<button class="btn btn-dark" style="min-height:38px;padding:6px 13px;" onclick="addRuleKeyword(\\'' + r.id + '\\')">+ Thêm</button>' +
+          '<div style="display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--border);">' +
+            '<div style="display:flex;gap:8px;">' +
+              '<input type="text" id="kw-input-' + r.id + '" class="search-input no-icon" style="height:38px;font-size:12.5px;" placeholder="Thêm từ khóa cho \\"' + escapeHtml(r.category) + '\\"..." onkeydown="if(event.key===\\'Enter\\')addRuleKeyword(\\'' + r.id + '\\')" />' +
+              '<button class="btn btn-dark" style="min-height:38px;padding:6px 13px;" onclick="addRuleKeyword(\\'' + r.id + '\\')">+ Thêm</button>' +
+            '</div>' +
+            '<button type="button" class="chip-btn" style="width:100%;justify-content:center;color:var(--bordeaux);background:var(--bordeaux-soft);" onclick="selectedCategory=\\'' + escapeHtml(r.category) + '\\';aiTagFilter=true;switchSection(\\'ledger\\');renderAll();">✨ Lọc AI các giao dịch phù hợp với #' + escapeHtml(r.category) + '</button>' +
           '</div>' +
         '</div>';
       }).join('');

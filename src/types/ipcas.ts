@@ -1,14 +1,18 @@
-export type TransactionCategory =
+export type DefaultTransactionCategory =
   | 'Lương'
   | 'Thưởng & Phụ cấp'
   | 'Ăn ca'
   | 'Ngoài giờ'
+  | 'Đoàn phí'
+  | 'Ủng hộ'
   | 'Phí dịch vụ'
   | 'Lãi tiền gửi'
   | 'Lãi thấu chi'
   | 'Chuyển khoản & Thanh toán'
   | 'Rút tiền mặt'
   | 'Khác';
+
+export type TransactionCategory = DefaultTransactionCategory | (string & {});
 
 export interface TagRule {
   id: string;
@@ -17,6 +21,7 @@ export interface TagRule {
   direction: 'IN' | 'OUT' | 'BOTH';
   priority: number;
   description: string;
+  isCustom?: boolean;
 }
 
 export interface TagSuggestion {

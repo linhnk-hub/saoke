@@ -15,9 +15,12 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Sun,
+  Trash2,
   Upload,
-  Wallet
+  Wallet,
+  X
 } from 'lucide-react';
 import {
   SheetImportSummary,
@@ -27,10 +30,16 @@ import {
   TransactionRecord
 } from './types/ipcas';
 import {
+  DEFAULT_CATEGORIES,
   DEFAULT_STATEMENT_METADATA,
   DEFAULT_TAG_RULES,
+  evaluateAiTagMatch,
   evaluateTransactionClassification,
-  parseAttachedIpcasDataset
+  INCOME_CATEGORIES,
+  mergeDefaultTagRules,
+  normalizeVietnamese,
+  parseAttachedIpcasDataset,
+  suggestAiKeywordsForNewTag
 } from './utils/ipcasClassifier';
 import { parseIpcasExcelFiles } from './utils/excelParser';
 import {
@@ -48,18 +57,7 @@ const STORAGE_KEY_TX = 'saoke_ipcas_transactions_v3';
 const STORAGE_KEY_RULES = 'saoke_ipcas_rules_v3';
 const STORAGE_KEY_META = 'saoke_ipcas_meta_v3';
 
-const ALL_CATEGORIES: TransactionCategory[] = [
-  'Lương',
-  'Thưởng & Phụ cấp',
-  'Ăn ca',
-  'Ngoài giờ',
-  'Phí dịch vụ',
-  'Lãi tiền gửi',
-  'Lãi thấu chi',
-  'Chuyển khoản & Thanh toán',
-  'Rút tiền mặt',
-  'Khác'
-];
+const PINNED_OVERVIEW_TAGS = new Set<string>(['Đoàn phí', 'Ủng hộ']);
 
 function formatVND(amount: number): string {
   return new Intl.NumberFormat('vi-VN').format(Math.round(amount || 0)) + ' ₫';
@@ -79,7 +77,7 @@ export default function App() {
   const [rules, setRules] = useState<TagRule[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_RULES);
-      if (saved) return JSON.parse(saved);
+      if (saved) return mergeDefaultTagRules(JSON.parse(saved));
     } catch {
       // ignore storage error
     }
@@ -118,8 +116,9 @@ export default function App() {
   const [selectedYear, setSelectedYear] = useState<number | 'ALL'>('ALL');
   const [selectedMonth, setSelectedMonth] = useState<number | 'ALL'>('ALL');
   const [selectedCategory, setSelectedCategory] = useState<
-    TransactionCategory | 'ALL'
+    TransactionCategory | 'ALL' | 'TOTAL_INCOME'
   >('ALL');
+  const [aiTagFilter, setAiTagFilter] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [directionFilter, setDirectionFilter] = useState<'ALL' | 'IN' | 'OUT'>('ALL');
 
@@ -157,8 +156,14 @@ export default function App() {
     };
   }, [loadMenuOpen, lockMenuOpen]);
 
-  // Rule Editor State
+  // Rule Editor & Add Custom Tag State
   const [newKeywordByRule, setNewKeywordByRule] = useState<Record<string, string>>({});
+  const [addTagModalOpen, setAddTagModalOpen] = useState<boolean>(false);
+  const [newTagName, setNewTagName] = useState<string>('');
+  const [newTagDirection, setNewTagDirection] = useState<'IN' | 'OUT' | 'BOTH'>('OUT');
+  const [newTagKeywordsInput, setNewTagKeywordsInput] = useState<string>('');
+  const [newTagDescription, setNewTagDescription] = useState<string>('');
+  const [newTagAiHintCount, setNewTagAiHintCount] = useState<number | null>(null);
 
   // Authentication State (WebAuthn + fixed PBKDF2-SHA256 master password verifier)
   const [securityConfig, setSecurityConfig] = useState<SecurityAuthConfig>(() =>
@@ -335,6 +340,7 @@ export default function App() {
         setSelectedYear('ALL');
         setSelectedMonth('ALL');
         setSelectedCategory('ALL');
+        setAiTagFilter(false);
         setStatusMessage(
           `Đã nạp thành công ${result.transactions.length.toLocaleString('vi-VN')} giao dịch từ ${result.sheetSummaries.length} sheet (${result.metadata.statementPeriod}).`
         );
@@ -357,6 +363,7 @@ export default function App() {
     setSelectedYear('ALL');
     setSelectedMonth('ALL');
     setSelectedCategory('ALL');
+    setAiTagFilter(false);
     setStatusMessage('Đã đặt lại dữ liệu từ file sao kê năm 2011 đính kèm.');
     setTimeout(() => setStatusMessage(null), 4000);
   };
@@ -390,6 +397,109 @@ export default function App() {
     handleReclassifyAll(updated);
   };
 
+  const allCategories = useMemo<TransactionCategory[]>(() => {
+    const list: string[] = [...DEFAULT_CATEGORIES];
+    const seen = new Set(list.map((c) => normalizeVietnamese(c)));
+    rules.forEach((r) => {
+      const norm = normalizeVietnamese(r.category);
+      if (norm && !seen.has(norm)) {
+        seen.add(norm);
+        list.push(r.category);
+      }
+    });
+    transactions.forEach((t) => {
+      const norm = normalizeVietnamese(t.category);
+      if (norm && !seen.has(norm)) {
+        seen.add(norm);
+        list.push(t.category);
+      }
+    });
+    return list;
+  }, [rules, transactions]);
+
+  const handleOpenAddTagModal = () => {
+    setNewTagName('');
+    setNewTagDirection('OUT');
+    setNewTagKeywordsInput('');
+    setNewTagDescription('');
+    setNewTagAiHintCount(null);
+    setAddTagModalOpen(true);
+  };
+
+  const handleRunAiKeywordSuggestion = (nameVal: string = newTagName, dirVal: 'IN' | 'OUT' | 'BOTH' = newTagDirection) => {
+    const trimmed = nameVal.trim();
+    if (!trimmed) return;
+    const suggestion = suggestAiKeywordsForNewTag(trimmed, dirVal, transactions);
+    if (suggestion.suggestedKeywords.length > 0) {
+      setNewTagKeywordsInput(suggestion.suggestedKeywords.join(', '));
+    }
+    setNewTagAiHintCount(suggestion.matchedTransactionsCount);
+  };
+
+  const handleCreateCustomTag = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedName = newTagName.trim();
+    if (!cleanedName) return;
+
+    const existing = rules.find(
+      (r) => normalizeVietnamese(r.category) === normalizeVietnamese(cleanedName)
+    );
+    const parsedKeywords = newTagKeywordsInput
+      .split(/[,;\n]/)
+      .map((k) => k.trim().toLowerCase())
+      .filter(Boolean);
+    const fallbackKw = normalizeVietnamese(cleanedName);
+    const finalKeywords = Array.from(
+      new Set(parsedKeywords.length > 0 ? parsedKeywords : fallbackKw ? [fallbackKw] : [])
+    );
+
+    let updatedRules: TagRule[];
+    if (existing) {
+      updatedRules = rules.map((r) =>
+        r.id === existing.id
+          ? {
+              ...r,
+              direction: newTagDirection,
+              keywords: Array.from(new Set([...r.keywords, ...finalKeywords])),
+              description: newTagDescription.trim() || r.description
+            }
+          : r
+      );
+    } else {
+      const newRule: TagRule = {
+        id: `rule-custom-${Date.now()}`,
+        category: cleanedName,
+        keywords: finalKeywords,
+        direction: newTagDirection,
+        priority: 97,
+        description:
+          newTagDescription.trim() ||
+          `Nhận diện các giao dịch thuộc nhóm "${cleanedName}"`,
+        isCustom: true
+      };
+      updatedRules = [newRule, ...rules];
+    }
+
+    setRules(updatedRules);
+    handleReclassifyAll(updatedRules);
+    setSelectedCategory(existing ? existing.category : cleanedName);
+    setAiTagFilter(true);
+    setAddTagModalOpen(false);
+    setStatusMessage(`Đã thêm #Tag "${cleanedName}" và bật bộ lọc AI phù hợp theo tag.`);
+    setTimeout(() => setStatusMessage(null), 4500);
+  };
+
+  const handleDeleteCustomTag = (ruleId: string) => {
+    const target = rules.find((r) => r.id === ruleId);
+    if (!target || !target.isCustom) return;
+    const updated = rules.filter((r) => r.id !== ruleId);
+    setRules(updated);
+    if (selectedCategory === target.category) {
+      setSelectedCategory('ALL');
+    }
+    handleReclassifyAll(updated);
+  };
+
   const handleRemoveKeyword = (ruleId: string, kwToRemove: string) => {
     const updated = rules.map((r) => {
       if (r.id !== ruleId) return r;
@@ -415,12 +525,52 @@ export default function App() {
     return Array.from(set).sort((a, b) => a - b);
   }, [transactions, selectedYear]);
 
+  const aiMatchMap = useMemo(() => {
+    const map = new Map<string, { isDirectCategory: boolean; reason?: string; suggestedTag?: string }>();
+    if (!aiTagFilter) return map;
+
+    if (selectedCategory !== 'ALL') {
+      transactions.forEach((t) => {
+        const res = evaluateAiTagMatch(t, selectedCategory, rules);
+        if (res.matched) {
+          map.set(t.id, {
+            isDirectCategory: res.isDirectCategory,
+            reason: res.reason,
+            suggestedTag: selectedCategory
+          });
+        }
+      });
+    } else {
+      const candidateRules = rules.filter(
+        (r) => r.category !== 'Khác' && r.category !== 'Chuyển khoản & Thanh toán'
+      );
+      transactions.forEach((t) => {
+        for (const r of candidateRules) {
+          const res = evaluateAiTagMatch(t, r.category, rules);
+          if (res.matched) {
+            map.set(t.id, {
+              isDirectCategory: res.isDirectCategory,
+              reason: res.isDirectCategory ? undefined : res.reason,
+              suggestedTag: r.category
+            });
+            break;
+          }
+        }
+      });
+    }
+    return map;
+  }, [aiTagFilter, selectedCategory, transactions, rules]);
+
   const filteredTransactions = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     return transactions.filter((t) => {
       if (selectedYear !== 'ALL' && t.year !== selectedYear) return false;
       if (selectedMonth !== 'ALL' && t.month !== selectedMonth) return false;
-      if (selectedCategory !== 'ALL' && t.category !== selectedCategory) {
+      if (aiTagFilter) {
+        if (!aiMatchMap.has(t.id)) return false;
+      } else if (selectedCategory === 'TOTAL_INCOME') {
+        if (!INCOME_CATEGORIES.includes(t.category)) return false;
+      } else if (selectedCategory !== 'ALL' && t.category !== selectedCategory) {
         return false;
       }
       if (directionFilter === 'IN' && t.credit <= 0) return false;
@@ -431,7 +581,40 @@ export default function App() {
       }
       return true;
     });
-  }, [transactions, selectedYear, selectedMonth, selectedCategory, directionFilter, searchQuery]);
+  }, [transactions, selectedYear, selectedMonth, selectedCategory, aiTagFilter, aiMatchMap, directionFilter, searchQuery]);
+
+  const aiExtraMatchedIds = useMemo(() => {
+    if (!aiTagFilter || selectedCategory === 'ALL' || selectedCategory === 'TOTAL_INCOME') {
+      return [] as string[];
+    }
+    return filteredTransactions
+      .filter((t) => {
+        const info = aiMatchMap.get(t.id);
+        return info && !info.isDirectCategory;
+      })
+      .map((t) => t.id);
+  }, [aiTagFilter, selectedCategory, filteredTransactions, aiMatchMap]);
+
+  const handleApplyAiTagMatches = () => {
+    if (selectedCategory === 'ALL' || selectedCategory === 'TOTAL_INCOME' || aiExtraMatchedIds.length === 0) {
+      return;
+    }
+    const idSet = new Set(aiExtraMatchedIds);
+    setTransactions((prev) =>
+      prev.map((tx) =>
+        idSet.has(tx.id)
+          ? {
+              ...tx,
+              category: selectedCategory,
+              isUnclear: false,
+              manualOverride: true
+            }
+          : tx
+      )
+    );
+    setStatusMessage(`Đã áp dụng gán #Tag "${selectedCategory}" cho ${aiExtraMatchedIds.length} giao dịch do AI đề xuất.`);
+    setTimeout(() => setStatusMessage(null), 4000);
+  };
 
   // Compute KPIs including: Tổng thu nhập (lương, phụ cấp, ăn ca, ngoài giờ), Tổng chi tiêu, Số dư đầu năm, Số dư cuối năm
   const kpiMetrics = useMemo(() => {
@@ -626,7 +809,7 @@ export default function App() {
       { category: TransactionCategory; count: number; credit: number; debit: number }
     >();
 
-    ALL_CATEGORIES.forEach((c) => {
+    allCategories.forEach((c) => {
       map.set(c, { category: c, count: 0, credit: 0, debit: 0 });
     });
 
@@ -643,8 +826,11 @@ export default function App() {
       map.set(t.category, item);
     });
 
-    return Array.from(map.values()).filter((x) => x.count > 0);
-  }, [filteredTransactions]);
+    const customCategories = new Set(rules.filter((r) => r.isCustom).map((r) => r.category));
+    return Array.from(map.values()).filter(
+      (x) => x.count > 0 || PINNED_OVERVIEW_TAGS.has(x.category) || customCategories.has(x.category)
+    );
+  }, [filteredTransactions, allCategories, rules]);
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 pb-20 lg:pb-12">
@@ -904,7 +1090,13 @@ export default function App() {
         {/* PRIMARY 4-COLUMN KPI ROW: Tổng thu nhập, Tổng chi tiêu, Số dư đầu năm, Số dư cuối năm */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* KPI 1: Tổng thu nhập (lương, phụ cấp, ăn ca, ngoài giờ) */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
+          <div
+            onClick={() => {
+              setSelectedCategory(selectedCategory === 'TOTAL_INCOME' ? 'ALL' : 'TOTAL_INCOME');
+              setActiveSection('ledger');
+            }}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between hover:border-[#9B1B30] transition-colors cursor-pointer"
+          >
             <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2">
               <span className="font-semibold text-slate-700 dark:text-slate-200">
                 Tổng thu nhập (lương, phụ cấp, ăn ca, ngoài giờ)
@@ -1119,17 +1311,43 @@ export default function App() {
             </div>
           )}
 
-          {/* Search Input above #Tag Filter */}
+          {/* Search Input + AI Filter + Add Tag above #Tag Filter */}
           <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <div className="relative w-full">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm nội dung (rem), số tiền, mã giao dịch..."
-                className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 focus:outline-none focus:border-[#9B1B30]"
-              />
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Tìm nội dung (rem), số tiền, #Tag..."
+                  className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 focus:outline-none focus:border-[#9B1B30]"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAiTagFilter((prev) => !prev)}
+                  className={`px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-xl border transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    aiTagFilter
+                      ? 'bg-[#9B1B30] text-white border-[#9B1B30]'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#9B1B30]'
+                  }`}
+                >
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <span>{aiTagFilter ? 'Đang bật Bộ lọc AI' : 'Bộ lọc AI'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenAddTagModal}
+                  className="px-3.5 py-2 text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:opacity-90 transition-opacity flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 shrink-0" />
+                  <span>Thêm tag mới</span>
+                </button>
+              </div>
             </div>
 
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -1147,7 +1365,18 @@ export default function App() {
                 Tất cả ({transactions.length})
               </button>
 
-              {ALL_CATEGORIES.map((cat) => (
+              <button
+                onClick={() => setSelectedCategory('TOTAL_INCOME')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  selectedCategory === 'TOTAL_INCOME'
+                    ? 'bg-[#1E6B38] text-white'
+                    : 'bg-emerald-50 dark:bg-emerald-950/40 text-[#1E6B38] dark:text-emerald-400 hover:bg-emerald-100'
+                }`}
+              >
+                Tổng thu nhập
+              </button>
+
+              {allCategories.map((cat) => (
                 <button
                   key={cat}
                   onClick={() => setSelectedCategory(cat)}
@@ -1161,6 +1390,36 @@ export default function App() {
                 </button>
               ))}
             </div>
+
+            {aiTagFilter && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-xs">
+                <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200">
+                  <Sparkles className="w-4 h-4 text-[#9B1B30] dark:text-[#E5C158] shrink-0" />
+                  <span>
+                    {selectedCategory === 'ALL'
+                      ? `Bộ lọc AI đang nhận diện ${filteredTransactions.length} giao dịch khớp ngữ nghĩa với các #Tag đã cấu hình.`
+                      : selectedCategory === 'TOTAL_INCOME'
+                      ? `Bộ lọc AI đang lọc ${filteredTransactions.length} giao dịch thuộc nhóm Tổng thu nhập.`
+                      : `Bộ lọc AI tìm thấy ${filteredTransactions.length} giao dịch phù hợp với #Tag "${selectedCategory}"${
+                          aiExtraMatchedIds.length > 0
+                            ? ` (gồm ${aiExtraMatchedIds.length} giao dịch gợi ý mới)`
+                            : ''
+                        }.`}
+                  </span>
+                </div>
+                {aiExtraMatchedIds.length > 0 &&
+                  selectedCategory !== 'ALL' &&
+                  selectedCategory !== 'TOTAL_INCOME' && (
+                    <button
+                      type="button"
+                      onClick={handleApplyAiTagMatches}
+                      className="px-3 py-1.5 text-xs font-semibold bg-[#9B1B30] hover:bg-[#7D1526] text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Gán #{selectedCategory} cho {aiExtraMatchedIds.length} dòng gợi ý
+                    </button>
+                  )}
+              </div>
+            )}
           </div>
         </section>
 
@@ -1263,8 +1522,36 @@ export default function App() {
                   </div>
 
                   <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {/* Tổng thu nhập summary row */}
+                    <div
+                      onClick={() => {
+                        setSelectedCategory('TOTAL_INCOME');
+                        setActiveSection('ledger');
+                      }}
+                      className="py-3.5 flex items-center justify-between gap-4 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/30 px-2 rounded-lg cursor-pointer transition-colors"
+                    >
+                      <div>
+                        <div className="text-sm font-bold text-[#1E6B38] dark:text-emerald-400">
+                          Tổng thu nhập
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          <span className="font-mono-tabular">{kpiMetrics.totalIncomeCount} giao dịch</span>
+                          <span aria-hidden="true"> · </span>
+                          <span>Lương + Thưởng + Ăn ca + Ngoài giờ</span>
+                        </div>
+                      </div>
+                      <div className="text-right font-mono-tabular">
+                        <div className="text-sm font-bold text-[#1E6B38] dark:text-emerald-400">
+                          +{formatVND(kpiMetrics.totalIncome)}
+                        </div>
+                      </div>
+                    </div>
+
                     {categoryBreakdown.map((item) => {
-                      const isPositive = item.credit >= item.debit;
+                      const isPositive =
+                        item.count === 0
+                          ? !PINNED_OVERVIEW_TAGS.has(item.category)
+                          : item.credit >= item.debit;
                       const primaryValue = isPositive ? item.credit : item.debit;
                       return (
                         <div
@@ -1288,13 +1575,16 @@ export default function App() {
                           <div className="text-right font-mono-tabular">
                             <div
                               className={`text-sm font-bold ${
-                                isPositive
+                                item.count === 0
+                                  ? 'text-slate-400 dark:text-slate-500'
+                                  : isPositive
                                   ? 'text-[#1E6B38] dark:text-emerald-400'
                                   : 'text-rose-600 dark:text-rose-400'
                               }`}
                             >
-                              {isPositive ? '+' : '-'}
-                              {formatVND(primaryValue)}
+                              {item.count === 0
+                                ? formatVND(0)
+                                : `${isPositive ? '+' : '-'}${formatVND(primaryValue)}`}
                             </div>
                           </div>
                         </div>
@@ -1396,7 +1686,7 @@ export default function App() {
                   Chi tiết giao dịch sao kê ({filteredTransactions.length.toLocaleString('vi-VN')} dòng)
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Các cột chuẩn: Ngày (trdt), Mã giao dịch (trcd), Diễn giải (rem), Số tiền (acctccyamt), Số dư trước (bftrbal) & sau giao dịch (aftrbal)
+                  Các cột chuẩn: Ngày (trdt), Diễn giải (rem), Phân loại #Tag, Tiền ra (-), Tiền vào (+), Số dư trước (bftrbal) & sau giao dịch (aftrbal)
                 </p>
               </div>
 
@@ -1444,6 +1734,7 @@ export default function App() {
                     setSelectedYear('ALL');
                     setSelectedMonth('ALL');
                     setSelectedCategory('ALL');
+                    setAiTagFilter(false);
                     setDirectionFilter('ALL');
                     setSearchQuery('');
                   }}
@@ -1457,70 +1748,82 @@ export default function App() {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      <th className="py-3 px-4">Ngày (trdt)</th>
-                      <th className="py-3 px-4">Mã giao dịch (trcd)</th>
-                      <th className="py-3 px-4">Diễn giải (rem)</th>
-                      <th className="py-3 px-4">Phân loại #Tag</th>
-                      <th className="py-3 px-4 text-right">Tiền ra (-)</th>
-                      <th className="py-3 px-4 text-right">Tiền vào (+)</th>
-                      <th className="py-3 px-4 text-right">Số dư trước (bftrbal)</th>
-                      <th className="py-3 px-4 text-right">Số dư sau (aftrbal)</th>
+                      <th className="py-3 px-4 align-top">Ngày (trdt)</th>
+                      <th className="py-3 px-4 align-top">Diễn giải (rem)</th>
+                      <th className="py-3 px-4 align-top">Phân loại #Tag</th>
+                      <th className="py-3 px-4 text-right align-top">
+                        <div>Tiền ra (-)</div>
+                        <div className="mt-0.5 text-[11px] font-mono-tabular font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                          {kpiMetrics.totalDebit > 0 ? `-${formatVND(kpiMetrics.totalDebit)}` : '0 ₫'}
+                        </div>
+                      </th>
+                      <th className="py-3 px-4 text-right align-top">
+                        <div>Tiền vào (+)</div>
+                        <div className="mt-0.5 text-[11px] font-mono-tabular font-bold text-[#1E6B38] dark:text-emerald-400 whitespace-nowrap">
+                          {kpiMetrics.totalCredit > 0 ? `+${formatVND(kpiMetrics.totalCredit)}` : '0 ₫'}
+                        </div>
+                      </th>
+                      <th className="py-3 px-4 text-right align-top">Số dư trước (bftrbal)</th>
+                      <th className="py-3 px-4 text-right align-top">Số dư sau (aftrbal)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs sm:text-sm">
-                    {filteredTransactions.slice(0, 600).map((tx) => (
-                      <tr
-                        key={tx.id}
-                        className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
-                      >
-                        <td className="py-3 px-4 font-mono-tabular whitespace-nowrap text-slate-800 dark:text-slate-200">
-                          <div>{tx.displayDate}</div>
-                          {tx.trTime && (
-                            <div className="text-[11px] text-slate-400">{tx.trTime}</div>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap text-xs text-slate-600 dark:text-slate-400">
-                          <div className="font-mono-tabular font-semibold text-slate-800 dark:text-slate-200">
-                            {tx.trcd}
-                          </div>
-                          <div className="text-[11px] text-slate-500">{tx.trcdnm}</div>
-                        </td>
-                        <td className="py-3 px-4 font-medium text-slate-900 dark:text-white max-w-md">
-                          <div>{tx.description}</div>
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <select
-                            value={tx.category}
-                            onChange={(e) =>
-                              handleManualCategoryChange(
-                                tx.id,
-                                e.target.value as TransactionCategory
-                              )
-                            }
-                            aria-label="Đổi phân loại #Tag"
-                            className="text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#9B1B30] cursor-pointer"
-                          >
-                            {ALL_CATEGORIES.map((cat) => (
-                              <option key={cat} value={cat}>
-                                {cat}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap text-rose-600 dark:text-rose-400 font-medium">
-                          {tx.debit > 0 ? `-${formatVND(tx.debit)}` : '—'}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap text-[#1E6B38] dark:text-emerald-400 font-semibold">
-                          {tx.credit > 0 ? `+${formatVND(tx.credit)}` : '—'}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap text-slate-500 dark:text-slate-400">
-                          {formatVND(tx.beforeBalance)}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap font-semibold text-slate-900 dark:text-white">
-                          {formatVND(tx.balance)}
-                        </td>
-                      </tr>
-                    ))}
+                    {filteredTransactions.slice(0, 600).map((tx) => {
+                      const aiInfo = aiMatchMap.get(tx.id);
+                      return (
+                        <tr
+                          key={tx.id}
+                          className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                        >
+                          <td className="py-3 px-4 font-mono-tabular whitespace-nowrap text-slate-800 dark:text-slate-200">
+                            <div>{tx.displayDate}</div>
+                            {tx.trTime && (
+                              <div className="text-[11px] text-slate-400">{tx.trTime}</div>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 font-medium text-slate-900 dark:text-white max-w-md">
+                            <div>{tx.description}</div>
+                            {aiInfo && !aiInfo.isDirectCategory && aiInfo.reason && (
+                              <div className="mt-1 text-[11px] font-medium text-[#9B1B30] dark:text-[#E5C158] flex items-center gap-1">
+                                <Sparkles className="w-3 h-3 shrink-0" />
+                                <span>{aiInfo.reason}</span>
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <select
+                              value={tx.category}
+                              onChange={(e) =>
+                                handleManualCategoryChange(
+                                  tx.id,
+                                  e.target.value as TransactionCategory
+                                )
+                              }
+                              aria-label="Đổi phân loại #Tag"
+                              className="text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#9B1B30] cursor-pointer"
+                            >
+                              {allCategories.map((cat) => (
+                                <option key={cat} value={cat}>
+                                  {cat}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap text-rose-600 dark:text-rose-400 font-medium">
+                            {tx.debit > 0 ? `-${formatVND(tx.debit)}` : '—'}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap text-[#1E6B38] dark:text-emerald-400 font-semibold">
+                            {tx.credit > 0 ? `+${formatVND(tx.credit)}` : '—'}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap text-slate-500 dark:text-slate-400">
+                            {formatVND(tx.beforeBalance)}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap font-semibold text-slate-900 dark:text-white">
+                            {formatVND(tx.balance)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1541,13 +1844,23 @@ export default function App() {
                   Hệ thống tự động quét cột <code>rem</code>, <code>trcd</code> và <code>trcdnm</code> để phân loại chính xác từng dòng sao kê.
                 </p>
               </div>
-              <button
-                onClick={() => handleReclassifyAll()}
-                className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-[#9B1B30] text-white rounded-xl hover:bg-[#7D1526] transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <RefreshCw className="w-4 h-4" />
-                <span>Áp dụng & phân loại lại toàn bộ</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleOpenAddTagModal}
+                  className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:opacity-90 transition-opacity flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Thêm tag mới</span>
+                </button>
+                <button
+                  onClick={() => handleReclassifyAll()}
+                  className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-[#9B1B30] text-white rounded-xl hover:bg-[#7D1526] transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>Áp dụng & phân loại lại toàn bộ</span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -1561,14 +1874,26 @@ export default function App() {
                       <h3 className="text-base font-bold text-slate-900 dark:text-white">
                         #Tag: {rule.category}
                       </h3>
-                      <span className="text-xs font-mono-tabular text-slate-500">
-                        {rule.direction === 'IN'
-                          ? 'Tiền vào (+)'
-                          : rule.direction === 'OUT'
-                          ? 'Tiền ra (-)'
-                          : 'Cả 2 chiều'}{' '}
-                        · Ưu tiên {rule.priority}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-mono-tabular text-slate-500">
+                          {rule.direction === 'IN'
+                            ? 'Tiền vào (+)'
+                            : rule.direction === 'OUT'
+                            ? 'Tiền ra (-)'
+                            : 'Cả 2 chiều'}{' '}
+                          · Ưu tiên {rule.priority}
+                        </span>
+                        {rule.isCustom && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCustomTag(rule.id)}
+                            title="Xóa tag tự tạo này"
+                            className="p-1 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                       {rule.description}
@@ -1589,28 +1914,42 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={newKeywordByRule[rule.id] || ''}
-                      onChange={(e) =>
-                        setNewKeywordByRule((prev) => ({
-                          ...prev,
-                          [rule.id]: e.target.value
-                        }))
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleAddKeyword(rule.id);
-                      }}
-                      placeholder={`Thêm từ khóa cho "${rule.category}"...`}
-                      className="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:border-[#9B1B30]"
-                    />
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={newKeywordByRule[rule.id] || ''}
+                        onChange={(e) =>
+                          setNewKeywordByRule((prev) => ({
+                            ...prev,
+                            [rule.id]: e.target.value
+                          }))
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleAddKeyword(rule.id);
+                        }}
+                        placeholder={`Thêm từ khóa cho "${rule.category}"...`}
+                        className="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:border-[#9B1B30]"
+                      />
+                      <button
+                        onClick={() => handleAddKeyword(rule.id)}
+                        className="px-3 py-2 text-xs font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg hover:opacity-90 transition-opacity flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Thêm</span>
+                      </button>
+                    </div>
                     <button
-                      onClick={() => handleAddKeyword(rule.id)}
-                      className="px-3 py-2 text-xs font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg hover:opacity-90 transition-opacity flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory(rule.category);
+                        setAiTagFilter(true);
+                        setActiveSection('ledger');
+                      }}
+                      className="w-full px-3 py-2 text-xs font-semibold text-[#9B1B30] dark:text-[#E5C158] bg-rose-50/70 dark:bg-slate-800 hover:bg-rose-100/70 dark:hover:bg-slate-700 rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Thêm</span>
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <span>Lọc AI các giao dịch phù hợp với #{rule.category}</span>
                     </button>
                   </div>
                 </div>
@@ -1789,6 +2128,138 @@ export default function App() {
           <span className="mt-1">Bảo mật</span>
         </button>
       </nav>
+
+      {/* Modal: Thêm tag mới + AI gợi ý từ khóa */}
+      {addTagModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setAddTagModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Plus className="w-4 h-4 text-[#9B1B30] dark:text-[#f0657b]" />
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Thêm #Tag mới
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddTagModalOpen(false)}
+                aria-label="Đóng hộp thoại thêm tag"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateCustomTag} className="p-6 space-y-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Tên #Tag mới
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={newTagName}
+                  onChange={(e) => setNewTagName(e.target.value)}
+                  placeholder="Ví dụ: Điện nước, Học phí, Y tế, Thuế TNCN..."
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#9B1B30]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Chiều dòng tiền áp dụng
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { value: 'OUT' as const, label: 'Tiền ra (-)' },
+                    { value: 'IN' as const, label: 'Tiền vào (+)' },
+                    { value: 'BOTH' as const, label: 'Cả 2 chiều' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setNewTagDirection(opt.value)}
+                      className={`px-3 py-2 text-xs font-semibold rounded-xl border transition-colors cursor-pointer ${
+                        newTagDirection === opt.value
+                          ? 'bg-[#9B1B30] border-[#9B1B30] text-white'
+                          : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Từ khóa nhận diện (ngăn cách bởi dấu phẩy)
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!newTagName.trim()}
+                    onClick={() => handleRunAiKeywordSuggestion()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-rose-50 dark:bg-slate-800 text-[#9B1B30] dark:text-[#E5C158] border border-rose-200 dark:border-slate-700 hover:bg-rose-100 dark:hover:bg-slate-700 disabled:opacity-40 transition-colors cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>AI gợi ý từ khóa từ sao kê</span>
+                  </button>
+                </div>
+                <textarea
+                  rows={3}
+                  value={newTagKeywordsInput}
+                  onChange={(e) => setNewTagKeywordsInput(e.target.value)}
+                  placeholder="Ví dụ: dien luc, evn, tien dien, hoa don dien..."
+                  className="w-full px-3.5 py-2.5 text-xs font-mono-tabular rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#9B1B30]"
+                />
+                {newTagAiHintCount !== null && (
+                  <p className="text-[11px] font-medium text-[#1E6B38] dark:text-emerald-400">
+                    AI đã quét dữ liệu sao kê hiện tại và tìm thấy {newTagAiHintCount.toLocaleString('vi-VN')} giao dịch có thể khớp với bộ từ khóa này.
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Mô tả ngắn (tùy chọn)
+                </label>
+                <input
+                  type="text"
+                  value={newTagDescription}
+                  onChange={(e) => setNewTagDescription(e.target.value)}
+                  placeholder="Ghi chú mục đích phân loại cho #Tag này..."
+                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#9B1B30]"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setAddTagModalOpen(false)}
+                  className="px-4 py-2.5 text-xs font-semibold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2.5 text-xs font-semibold rounded-xl bg-[#9B1B30] hover:bg-[#7D1526] text-white inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Lưu #Tag & lọc AI</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
