@@ -1,0 +1,270 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Hồ sơ người dùng đã xác thực Google để đồng bộ dữ liệu sao kê đa thiết bị",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID của chủ sở hữu"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 256,
+          "description": "Email Google đã xác thực"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Tên hiển thị tài khoản Google"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Thời điểm tạo hồ sơ (serverTimestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Thời điểm cập nhật gần nhất (serverTimestamp)"
+        }
+      },
+      "required": ["ownerId", "email", "createdAt", "updatedAt"]
+    },
+    "LedgerMeta": {
+      "title": "LedgerMeta",
+      "description": "Thông tin tổng quan kỳ sao kê đã nhập từ Excel của người dùng",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "statementPeriod": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "lastUpdated": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "hasCustomImport": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "currency",
+        "statementPeriod",
+        "lastUpdated",
+        "hasCustomImport",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TransactionRecord": {
+      "title": "TransactionRecord",
+      "description": "Một dòng giao dịch sao kê được phân tích từ file Excel IPCAS hoặc bộ dữ liệu mặc định",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "displayDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "year": {
+          "type": "integer"
+        },
+        "month": {
+          "type": "integer"
+        },
+        "sheetName": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "trcd": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "trcdnm": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "refNo": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "debit": {
+          "type": "number"
+        },
+        "credit": {
+          "type": "number"
+        },
+        "balance": {
+          "type": "number"
+        },
+        "beforeBalance": {
+          "type": "number"
+        },
+        "trTime": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "isUnclear": {
+          "type": "boolean"
+        },
+        "manualOverride": {
+          "type": "boolean"
+        },
+        "sortIndex": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "date",
+        "displayDate",
+        "year",
+        "month",
+        "sheetName",
+        "trcd",
+        "trcdnm",
+        "refNo",
+        "description",
+        "debit",
+        "credit",
+        "balance",
+        "beforeBalance",
+        "category",
+        "isUnclear",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TagRule": {
+      "title": "TagRule",
+      "description": "Quy tắc từ khóa tự động phân loại #Tag",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "keywords": {
+          "type": "array",
+          "description": "Danh sách từ khóa nhận diện (tối đa 100 mục)"
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["IN", "OUT", "BOTH"],
+          "maxLength": 10
+        },
+        "priority": {
+          "type": "integer"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "isCustom": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "category",
+        "keywords",
+        "direction",
+        "priority",
+        "description",
+        "isCustom",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Hồ sơ gốc người dùng sở hữu dữ liệu sao kê"
+    },
+    "/users/{userId}/ledger/{docId}": {
+      "schema": { "$ref": "#/entities/LedgerMeta" },
+      "description": "Thông tin kỳ sao kê và trạng thái nhập Excel của người dùng"
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/TransactionRecord" },
+      "description": "Các giao dịch sao kê được lưu trữ và đồng bộ đa thiết bị"
+    },
+    "/users/{userId}/rules/{ruleId}": {
+      "schema": { "$ref": "#/entities/TagRule" },
+      "description": "Các bộ quy tắc #Tag của người dùng"
+    }
+  }
+}

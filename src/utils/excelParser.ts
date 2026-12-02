@@ -442,8 +442,18 @@ export async function parseIpcasExcelFiles(
         }
         lastBalance = balance;
 
+        const safeSheetSlug =
+          normalizeVietnamese(sheetName)
+            .replace(/[^a-zA-Z0-9_-]+/g, '_')
+            .replace(/^_+|_+$/g, '')
+            .slice(0, 32) || 'sheet';
+        const txId = `ipcas-${safeSheetSlug}-${r}-${parsedDate.isoDate}-${allTransactions.length}`.slice(
+          0,
+          128
+        );
+
         allTransactions.push({
-          id: `ipcas-${sheetName}-${r}-${parsedDate.isoDate}-${allTransactions.length}`,
+          id: txId,
           date: parsedDate.isoDate,
           displayDate: parsedDate.displayDate,
           year: parsedDate.year,

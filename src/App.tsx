@@ -4,11 +4,13 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
+  Cloud,
   Filter,
   Fingerprint,
   KeyRound,
   Layers,
   Lock,
+  LogOut,
   Moon,
   Plus,
   RefreshCw,
@@ -21,6 +23,8 @@ import {
   Wallet,
   X
 } from 'lucide-react';
+import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import { auth, googleProvider } from './firebase';
 import {
   SheetImportSummary,
   StatementSummaryMetadata,
@@ -39,6 +43,12 @@ import {
 } from './utils/ipcasClassifier';
 import { parseIpcasExcelFiles } from './utils/excelParser';
 import {
+  subscribeCloudLedger,
+  syncFullLedgerToCloud,
+  syncRulesToCloud,
+  syncSingleTransactionCategoryToCloud
+} from './utils/firestoreSync';
+import {
   detectDeviceAuthLabel,
   isPlatformAuthenticatorSupported,
   loadSecurityConfig,
@@ -52,6 +62,7 @@ import {
 const STORAGE_KEY_TX = 'saoke_ipcas_transactions_v3';
 const STORAGE_KEY_RULES = 'saoke_ipcas_rules_v3';
 const STORAGE_KEY_META = 'saoke_ipcas_meta_v3';
+const STORAGE_KEY_HAS_IMPORT = 'saoke_ipcas_has_custom_import_v3';
 
 const PINNED_OVERVIEW_TAGS = new Set<string>(['Đoàn phí', 'Ủng hộ']);
 
@@ -103,6 +114,17 @@ export default function App() {
     return DEFAULT_STATEMENT_METADATA;
   });
 
+  const [hasCustomImport, setHasCustomImport] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_HAS_IMPORT) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [isCloudSyncing, setIsCloudSyncing] = useState<boolean>(false);
+  const [syncMenuOpen, setSyncMenuOpen] = useState<boolean>(false);
+
   const [sheetSummaries, setSheetSummaries] = useState<SheetImportSummary[]>([]);
 
   // Navigation & Filters
@@ -124,17 +146,36 @@ export default function App() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const loadMenuRef = useRef<HTMLDivElement | null>(null);
+  const syncMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const latestDataRef = useRef({
+    transactions,
+    rules,
+    metadata,
+    hasCustomImport
+  });
+  latestDataRef.current = {
+    transactions,
+    rules,
+    metadata,
+    hasCustomImport
+  };
+  const initialCloudHandledRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!loadMenuOpen) return;
+    if (!loadMenuOpen && !syncMenuOpen) return;
     const handleOutsideClick = (event: MouseEvent) => {
       if (loadMenuRef.current && !loadMenuRef.current.contains(event.target as Node)) {
         setLoadMenuOpen(false);
+      }
+      if (syncMenuRef.current && !syncMenuRef.current.contains(event.target as Node)) {
+        setSyncMenuOpen(false);
       }
     };
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setLoadMenuOpen(false);
+        setSyncMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
@@ -143,7 +184,155 @@ export default function App() {
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [loadMenuOpen]);
+  }, [loadMenuOpen, syncMenuOpen]);
+
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      setCloudUser(user);
+      if (!user) {
+        initialCloudHandledRef.current = null;
+      }
+    });
+    return () => unsubAuth();
+  }, []);
+
+  useEffect(() => {
+    if (!cloudUser) return;
+    const unsubscribe = subscribeCloudLedger(cloudUser, (snapshot) => {
+      const isFirstSyncForUid = initialCloudHandledRef.current !== cloudUser.uid;
+      const localState = latestDataRef.current;
+
+      if (isFirstSyncForUid) {
+        initialCloudHandledRef.current = cloudUser.uid;
+        if (
+          snapshot.metaExists &&
+          snapshot.transactions.length > 0 &&
+          (snapshot.hasCustomImport || !localState.hasCustomImport)
+        ) {
+          if (snapshot.rules.length > 0) setRules(snapshot.rules);
+          setTransactions(snapshot.transactions);
+          if (snapshot.metadata) setMetadata(snapshot.metadata);
+          setHasCustomImport(snapshot.hasCustomImport);
+          try {
+            localStorage.setItem(STORAGE_KEY_HAS_IMPORT, String(snapshot.hasCustomImport));
+          } catch {
+            // ignore
+          }
+          return;
+        }
+
+        if (
+          !snapshot.metaExists ||
+          (!snapshot.hasCustomImport && localState.hasCustomImport)
+        ) {
+          setIsCloudSyncing(true);
+          syncFullLedgerToCloud(
+            cloudUser,
+            localState.transactions,
+            localState.rules,
+            localState.metadata,
+            localState.hasCustomImport,
+            { replaceTransactions: true }
+          )
+            .catch((err) => {
+              console.error('Initial cloud sync error:', err);
+            })
+            .finally(() => {
+              setIsCloudSyncing(false);
+            });
+          return;
+        }
+      }
+
+      if (snapshot.rules.length > 0) {
+        setRules(snapshot.rules);
+      }
+      if (snapshot.transactions.length > 0) {
+        setTransactions(snapshot.transactions);
+      }
+      if (snapshot.metadata) {
+        setMetadata(snapshot.metadata);
+      }
+      setHasCustomImport(snapshot.hasCustomImport);
+      try {
+        localStorage.setItem(STORAGE_KEY_HAS_IMPORT, String(snapshot.hasCustomImport));
+      } catch {
+        // ignore
+      }
+    });
+
+    return () => unsubscribe();
+  }, [cloudUser]);
+
+  const handleCloudSignIn = async () => {
+    try {
+      setIsCloudSyncing(true);
+      const cred = await signInWithPopup(auth, googleProvider);
+      if (cred.user) {
+        setStatusMessage(
+          `Đã kết nối tài khoản Google (${cred.user.email || 'đồng bộ'}). Dữ liệu sao kê sẽ tự động lưu và đồng bộ giữa các thiết bị.`
+        );
+        setTimeout(() => setStatusMessage(null), 5000);
+      }
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-closed-by-user') return;
+      if (code === 'auth/unauthorized-domain') {
+        setStatusMessage(
+          `Tên miền ${window.location.hostname} chưa được thêm vào Authorized Domains trong Firebase Authentication.`
+        );
+      } else {
+        setStatusMessage(
+          `Không thể đăng nhập Google: ${err instanceof Error ? err.message : 'Vui lòng thử lại.'}`
+        );
+      }
+    } finally {
+      setIsCloudSyncing(false);
+    }
+  };
+
+  const handleCloudSignOut = async () => {
+    try {
+      await signOut(auth);
+      setSyncMenuOpen(false);
+      setStatusMessage('Đã đăng xuất đồng bộ Google trên thiết bị này.');
+      setTimeout(() => setStatusMessage(null), 4000);
+    } catch (err) {
+      setStatusMessage(
+        `Không thể đăng xuất: ${err instanceof Error ? err.message : 'Vui lòng thử lại.'}`
+      );
+    }
+  };
+
+  const handlePushLocalToCloudNow = async () => {
+    if (!cloudUser) {
+      await handleCloudSignIn();
+      return;
+    }
+    setIsCloudSyncing(true);
+    try {
+      const synced = await syncFullLedgerToCloud(
+        cloudUser,
+        transactions,
+        rules,
+        metadata,
+        hasCustomImport,
+        { replaceTransactions: true }
+      );
+      setTransactions(synced);
+      setSyncMenuOpen(false);
+      setStatusMessage(
+        `Đã đồng bộ ${synced.length.toLocaleString('vi-VN')} giao dịch lên tài khoản ${cloudUser.email || 'Google'}.`
+      );
+      setTimeout(() => setStatusMessage(null), 4500);
+    } catch (err) {
+      setStatusMessage(
+        `Lỗi đồng bộ dữ liệu: ${err instanceof Error ? err.message : 'Vui lòng thử lại.'}`
+      );
+    } finally {
+      setIsCloudSyncing(false);
+    }
+  };
 
   // Rule Editor & Add Custom Tag State
   const [newKeywordByRule, setNewKeywordByRule] = useState<Record<string, string>>({});
@@ -343,27 +532,32 @@ export default function App() {
   }, [transactions, metadata]);
 
   const handleReclassifyAll = (updatedRules: TagRule[] = rules) => {
-    setTransactions((prev) =>
-      prev.map((tx) => {
-        if (tx.manualOverride) return tx;
-        const evalRes = evaluateTransactionClassification(
-          tx.description,
-          tx.description,
-          tx.trcd,
-          tx.trcdnm,
-          tx.debit,
-          tx.credit,
-          updatedRules
-        );
-        return {
-          ...tx,
-          category: evalRes.category,
-          isUnclear: evalRes.isUnclear,
-          unclearReason: evalRes.unclearReason,
-          suggestion: evalRes.suggestion
-        };
-      })
-    );
+    const nextTxs = transactions.map((tx) => {
+      if (tx.manualOverride) return tx;
+      const evalRes = evaluateTransactionClassification(
+        tx.description,
+        tx.description,
+        tx.trcd,
+        tx.trcdnm,
+        tx.debit,
+        tx.credit,
+        updatedRules
+      );
+      return {
+        ...tx,
+        category: evalRes.category,
+        isUnclear: evalRes.isUnclear,
+        unclearReason: evalRes.unclearReason,
+        suggestion: evalRes.suggestion
+      };
+    });
+    setTransactions(nextTxs);
+    if (cloudUser) {
+      setIsCloudSyncing(true);
+      syncFullLedgerToCloud(cloudUser, nextTxs, updatedRules, metadata, hasCustomImport)
+        .catch((err) => console.error('Cloud reclassify sync failed:', err))
+        .finally(() => setIsCloudSyncing(false));
+    }
     setStatusMessage('Đã cập nhật và tự động gán lại #Tag cho toàn bộ giao dịch sao kê.');
     setTimeout(() => setStatusMessage(null), 4000);
   };
@@ -387,12 +581,43 @@ export default function App() {
         setTransactions(result.transactions);
         setSheetSummaries(result.sheetSummaries);
         setMetadata(result.metadata);
+        setHasCustomImport(true);
+        try {
+          localStorage.setItem(STORAGE_KEY_HAS_IMPORT, 'true');
+        } catch {
+          // ignore
+        }
         setSelectedYear('ALL');
         setSelectedMonth('ALL');
         setSelectedCategory('ALL');
-        setStatusMessage(
-          `Đã nạp thành công ${result.transactions.length.toLocaleString('vi-VN')} giao dịch từ ${result.sheetSummaries.length} sheet (${result.metadata.statementPeriod}).`
-        );
+
+        if (cloudUser) {
+          setIsCloudSyncing(true);
+          try {
+            const syncedTxs = await syncFullLedgerToCloud(
+              cloudUser,
+              result.transactions,
+              rules,
+              result.metadata,
+              true,
+              { replaceTransactions: !appendMode }
+            );
+            setTransactions(syncedTxs);
+            setStatusMessage(
+              `Đã nạp và đồng bộ đa thiết bị ${syncedTxs.length.toLocaleString('vi-VN')} giao dịch từ ${result.sheetSummaries.length} sheet (${result.metadata.statementPeriod}).`
+            );
+          } catch (syncErr) {
+            setStatusMessage(
+              `Đã nạp ${result.transactions.length.toLocaleString('vi-VN')} giao dịch trên máy này, nhưng chưa đồng bộ lên mây: ${syncErr instanceof Error ? syncErr.message : ''}`
+            );
+          } finally {
+            setIsCloudSyncing(false);
+          }
+        } else {
+          setStatusMessage(
+            `Đã nạp thành công ${result.transactions.length.toLocaleString('vi-VN')} giao dịch từ ${result.sheetSummaries.length} sheet. Đăng nhập Google ở thanh trên để lưu và xem trên thiết bị khác.`
+          );
+        }
       }
     } catch (err) {
       setStatusMessage(
@@ -408,27 +633,52 @@ export default function App() {
     setTransactions(initialData);
     setMetadata(DEFAULT_STATEMENT_METADATA);
     setSheetSummaries([]);
+    setHasCustomImport(false);
     localStorage.removeItem(STORAGE_KEY_TX);
+    localStorage.setItem(STORAGE_KEY_HAS_IMPORT, 'false');
     setSelectedYear('ALL');
     setSelectedMonth('ALL');
     setSelectedCategory('ALL');
+    if (cloudUser) {
+      setIsCloudSyncing(true);
+      syncFullLedgerToCloud(
+        cloudUser,
+        initialData,
+        rules,
+        DEFAULT_STATEMENT_METADATA,
+        false,
+        { replaceTransactions: true }
+      )
+        .catch((err) => console.error('Cloud reset sync failed:', err))
+        .finally(() => setIsCloudSyncing(false));
+    }
     setStatusMessage('Đã đặt lại dữ liệu từ file sao kê năm 2011 đính kèm.');
     setTimeout(() => setStatusMessage(null), 4000);
   };
 
   const handleManualCategoryChange = (txId: string, newCat: TransactionCategory) => {
-    setTransactions((prev) =>
-      prev.map((tx) =>
-        tx.id === txId
-          ? {
-              ...tx,
-              category: newCat,
-              isUnclear: false,
-              manualOverride: true
-            }
-          : tx
-      )
+    const targetTx = transactions.find((t) => t.id === txId);
+    const nextTxs = transactions.map((tx) =>
+      tx.id === txId
+        ? {
+            ...tx,
+            category: newCat,
+            isUnclear: false,
+            manualOverride: true
+          }
+        : tx
     );
+    setTransactions(nextTxs);
+    if (cloudUser && targetTx) {
+      syncSingleTransactionCategoryToCloud(cloudUser, targetTx, newCat)
+        .then((updated) => {
+          if (!updated) {
+            return syncFullLedgerToCloud(cloudUser, nextTxs, rules, metadata, hasCustomImport);
+          }
+          return undefined;
+        })
+        .catch((err) => console.error('Cloud category update failed:', err));
+    }
   };
 
   const handleAddKeyword = (ruleId: string) => {
@@ -442,6 +692,9 @@ export default function App() {
     });
     setRules(updated);
     setNewKeywordByRule((prev) => ({ ...prev, [ruleId]: '' }));
+    if (cloudUser) {
+      syncRulesToCloud(cloudUser, updated).catch((err) => console.error('Rule sync error:', err));
+    }
     handleReclassifyAll(updated);
   };
 
@@ -579,7 +832,7 @@ export default function App() {
     });
   }, [transactions, selectedYear, selectedMonth, selectedCategory, directionFilter, searchQuery]);
 
-  // Compute KPIs including: Tổng thu nhập tiền lương, Tổng thu, Tổng chi, Số dư đầu năm, Số dư cuối năm
+  // Compute KPIs including: Tổng thu nhập tiền lương, Tổng thu, Tổng chi, Số dư đầu, Số dư cuối
   const kpiMetrics = useMemo(() => {
     // Sort chronologically for accurate opening & closing balances
     const chrono = [...filteredTransactions].sort((a, b) =>
@@ -589,6 +842,7 @@ export default function App() {
     let totalCredit = 0;
     let creditCount = 0;
     let totalDebit = 0;
+    let debitCount = 0;
     let salaryTotal = 0;
     let salaryCount = 0;
     let bonusTotal = 0;
@@ -606,6 +860,7 @@ export default function App() {
       totalCredit += t.credit;
       if (t.credit > 0) creditCount++;
       totalDebit += t.debit;
+      if (t.debit > 0) debitCount++;
       if (t.category === 'Lương') {
         salaryTotal += t.credit;
         salaryCount++;
@@ -633,7 +888,7 @@ export default function App() {
     const totalIncome = salaryTotal + bonusTotal + mealTotal + overtimeTotal;
     const totalIncomeCount = salaryCount + bonusCount + mealCount + overtimeCount;
 
-    // Số dư đầu năm / đầu kỳ & Số dư cuối năm / cuối kỳ
+    // Số dư đầu & Số dư cuối
     const openingBalance = chrono.length > 0 ? chrono[0].beforeBalance : 0;
     const openingDate = chrono.length > 0 ? chrono[0].displayDate : '—';
     const closingBalance = chrono.length > 0 ? chrono[chrono.length - 1].balance : 0;
@@ -653,6 +908,7 @@ export default function App() {
       totalCredit,
       creditCount,
       totalDebit,
+      debitCount,
       totalIncome,
       totalIncomeCount,
       totalSpending,
@@ -674,6 +930,21 @@ export default function App() {
       interestTotal
     };
   }, [filteredTransactions, selectedCategory, searchQuery, directionFilter]);
+
+  const selectedTagRule = useMemo(
+    () => (selectedCategory === 'ALL' ? undefined : rules.find((r) => r.category === selectedCategory)),
+    [rules, selectedCategory]
+  );
+
+  const isSelectedTagInflow = useMemo(() => {
+    if (selectedCategory === 'ALL') return true;
+    if (kpiMetrics.totalCredit > 0 && kpiMetrics.totalDebit === 0) return true;
+    if (kpiMetrics.totalDebit > 0 && kpiMetrics.totalCredit === 0) return false;
+    if (kpiMetrics.totalCredit === 0 && kpiMetrics.totalDebit === 0) {
+      return selectedTagRule?.direction === 'IN';
+    }
+    return kpiMetrics.totalCredit > kpiMetrics.totalDebit;
+  }, [selectedCategory, kpiMetrics.totalCredit, kpiMetrics.totalDebit, selectedTagRule]);
 
   const periodBreakdown = useMemo(() => {
     const isSingleYear = availableYears.length === 1 || selectedYear !== 'ALL';
@@ -872,8 +1143,62 @@ export default function App() {
           </a>
         </nav>
 
-        {/* Zone 3: Load file dropdown + Lock menu + Theme toggle */}
+        {/* Zone 3: Cloud Sync + Load file dropdown + Theme toggle */}
         <div className="flex items-center gap-2 shrink-0">
+          {!cloudUser ? (
+            <button
+              type="button"
+              onClick={handleCloudSignIn}
+              disabled={isCloudSyncing}
+              title="Đăng nhập Google để lưu và đồng bộ dữ liệu Excel đa thiết bị"
+              className="px-3 py-2 text-xs sm:text-sm font-semibold text-white bg-white/15 hover:bg-white/25 rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[38px] cursor-pointer"
+            >
+              <Cloud className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Đồng bộ</span>
+            </button>
+          ) : (
+            <div ref={syncMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setSyncMenuOpen((prev) => !prev)}
+                className="px-3 py-2 text-xs sm:text-sm font-semibold text-white bg-white/15 hover:bg-white/25 rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[38px] cursor-pointer max-w-[160px]"
+              >
+                <Cloud className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  {isCloudSyncing
+                    ? 'Đang đồng bộ...'
+                    : cloudUser.email?.split('@')[0] || 'Đã đồng bộ'}
+                </span>
+              </button>
+              {syncMenuOpen && (
+                <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 z-50 text-slate-800 dark:text-slate-100">
+                  <div className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800">
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Tài khoản đồng bộ đa thiết bị
+                    </div>
+                    <div className="text-xs font-semibold truncate">{cloudUser.email}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handlePushLocalToCloudNow}
+                    className="w-full px-3.5 py-2.5 text-left text-xs sm:text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-2 cursor-pointer"
+                  >
+                    <RefreshCw className="w-4 h-4 text-[#9B1B30] dark:text-[#f0657b] shrink-0" />
+                    <span>Đồng bộ dữ liệu lên mây</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCloudSignOut}
+                    className="w-full px-3.5 py-2.5 text-left text-xs sm:text-sm text-rose-600 dark:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-2 cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4 shrink-0" />
+                    <span>Đăng xuất đồng bộ</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           <div ref={loadMenuRef} className="relative">
             <button
               type="button"
@@ -1004,185 +1329,247 @@ export default function App() {
         )}
 
 
-        {/* PRIMARY 5-COLUMN KPI ROW: Tổng thu nhập tiền lương, Tổng thu, Tổng chi, Số dư đầu năm, Số dư cuối năm */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-          {/* KPI 1: Tổng thu nhập tiền lương */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
-              <span className="font-semibold text-slate-700 dark:text-slate-200">
-                Tổng thu nhập tiền lương
+        {!cloudUser && (
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+              <Cloud className="w-4 h-4 text-[#9B1B30] dark:text-[#f0657b] shrink-0" />
+              <span>
+                Đăng nhập Google để lưu và đồng bộ dữ liệu Excel đã nhập khi chuyển sang truy cập trên thiết bị khác.
               </span>
-              <ArrowDownRight className="w-4 h-4 text-[#1E6B38] shrink-0" />
             </div>
-            <div className="text-lg sm:text-xl font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400">
-              +{formatVND(kpiMetrics.totalIncome)}
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-mono-tabular">{kpiMetrics.totalIncomeCount} khoản</span>
-              <span aria-hidden="true">·</span>
-              <span>Lương, thưởng, ăn ca, NG</span>
-            </div>
+            <button
+              type="button"
+              onClick={handleCloudSignIn}
+              disabled={isCloudSyncing}
+              className="px-4 py-2 text-xs font-semibold bg-[#9B1B30] hover:bg-[#7D1526] text-white rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
+            >
+              {isCloudSyncing ? 'Đang kết nối...' : 'Đăng nhập Google'}
+            </button>
           </div>
+        )}
 
-          {/* KPI 2: Tổng thu */}
-          <div
-            onClick={() => {
-              setSelectedCategory('ALL');
-              setDirectionFilter(directionFilter === 'IN' ? 'ALL' : 'IN');
-              setActiveSection('ledger');
-            }}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-[#1E6B38] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
-              <span className="font-semibold text-slate-700 dark:text-slate-200">
-                Tổng thu
-              </span>
-              <ArrowDownRight className="w-4 h-4 text-[#1E6B38] shrink-0" />
-            </div>
-            <div className="text-lg sm:text-xl font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400">
-              +{formatVND(kpiMetrics.totalCredit)}
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-mono-tabular">{kpiMetrics.creditCount} giao dịch</span>
-              <span aria-hidden="true">·</span>
-              <span>Lãi TG: +{formatVND(kpiMetrics.interestTotal)}</span>
-            </div>
-          </div>
+        {/* KPI SECTION: When filtering by #Tag, show ONLY Tổng thu or Tổng chi (no Số dư đầu / Số dư cuối) */}
+        {selectedCategory !== 'ALL' ? (
+          <section className="grid grid-cols-1 max-w-md">
+            {isSelectedTagInflow ? (
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    Tổng thu
+                  </span>
+                  <ArrowDownRight className="w-4 h-4 text-[#1E6B38] shrink-0" />
+                </div>
+                <div className="text-xl sm:text-2xl font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400">
+                  +{formatVND(kpiMetrics.totalCredit)}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                  <span>#Tag: {selectedCategory}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-tabular">{kpiMetrics.creditCount} giao dịch</span>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    Tổng chi
+                  </span>
+                  <ArrowUpRight className="w-4 h-4 text-rose-600 shrink-0" />
+                </div>
+                <div className="text-xl sm:text-2xl font-bold font-mono-tabular text-rose-600 dark:text-rose-400">
+                  -{formatVND(kpiMetrics.totalDebit)}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                  <span>#Tag: {selectedCategory}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-tabular">{kpiMetrics.debitCount} giao dịch</span>
+                </div>
+              </div>
+            )}
+          </section>
+        ) : (
+          <>
+            {/* PRIMARY 5-COLUMN KPI ROW: Tổng thu nhập tiền lương, Tổng thu, Tổng chi, Số dư đầu, Số dư cuối */}
+            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+              {/* KPI 1: Tổng thu nhập tiền lương */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    Tổng thu nhập tiền lương
+                  </span>
+                  <ArrowDownRight className="w-4 h-4 text-[#1E6B38] shrink-0" />
+                </div>
+                <div className="text-lg sm:text-xl font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400">
+                  +{formatVND(kpiMetrics.totalIncome)}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                  <span className="font-mono-tabular">{kpiMetrics.totalIncomeCount} khoản</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Lương, thưởng, ăn ca, NG</span>
+                </div>
+              </div>
 
-          {/* KPI 3: Tổng chi */}
-          <div
-            onClick={() => {
-              setSelectedCategory('ALL');
-              setDirectionFilter(directionFilter === 'OUT' ? 'ALL' : 'OUT');
-              setActiveSection('ledger');
-            }}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-rose-500 transition-colors cursor-pointer"
-          >
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
-              <span className="font-semibold text-slate-700 dark:text-slate-200">
-                Tổng chi
-              </span>
-              <ArrowUpRight className="w-4 h-4 text-rose-600 shrink-0" />
-            </div>
-            <div className="text-lg sm:text-xl font-bold font-mono-tabular text-rose-600 dark:text-rose-400">
-              -{formatVND(kpiMetrics.totalSpending)}
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-              <span>Phí DV: -{formatVND(kpiMetrics.feeTotal)}</span>
-              <span aria-hidden="true">·</span>
-              <span>Lãi TC: -{formatVND(kpiMetrics.overdraftInterestTotal)}</span>
-            </div>
-          </div>
+              {/* KPI 2: Tổng thu */}
+              <div
+                onClick={() => {
+                  setSelectedCategory('ALL');
+                  setDirectionFilter(directionFilter === 'IN' ? 'ALL' : 'IN');
+                  setActiveSection('ledger');
+                }}
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-[#1E6B38] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    Tổng thu
+                  </span>
+                  <ArrowDownRight className="w-4 h-4 text-[#1E6B38] shrink-0" />
+                </div>
+                <div className="text-lg sm:text-xl font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400">
+                  +{formatVND(kpiMetrics.totalCredit)}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                  <span className="font-mono-tabular">{kpiMetrics.creditCount} giao dịch</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Lãi TG: +{formatVND(kpiMetrics.interestTotal)}</span>
+                </div>
+              </div>
 
-          {/* KPI 4: Số dư đầu năm */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
-              <span className="font-semibold text-slate-700 dark:text-slate-200">
-                Số dư đầu năm
-              </span>
-              <Wallet className="w-4 h-4 text-slate-400 shrink-0" />
-            </div>
-            <div className="text-lg sm:text-xl font-bold font-mono-tabular text-slate-900 dark:text-white">
-              {formatVND(kpiMetrics.openingBalance)}
-            </div>
-            <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-              <span>Trước GD đầu kỳ ({kpiMetrics.openingDate})</span>
-            </div>
-          </div>
+              {/* KPI 3: Tổng chi */}
+              <div
+                onClick={() => {
+                  setSelectedCategory('ALL');
+                  setDirectionFilter(directionFilter === 'OUT' ? 'ALL' : 'OUT');
+                  setActiveSection('ledger');
+                }}
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-rose-500 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    Tổng chi
+                  </span>
+                  <ArrowUpRight className="w-4 h-4 text-rose-600 shrink-0" />
+                </div>
+                <div className="text-lg sm:text-xl font-bold font-mono-tabular text-rose-600 dark:text-rose-400">
+                  -{formatVND(kpiMetrics.totalSpending)}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                  <span>Phí DV: -{formatVND(kpiMetrics.feeTotal)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Lãi TC: -{formatVND(kpiMetrics.overdraftInterestTotal)}</span>
+                </div>
+              </div>
 
-          {/* KPI 5: Số dư cuối năm */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
-              <span className="font-semibold text-slate-700 dark:text-slate-200">
-                Số dư cuối năm
-              </span>
-              <Wallet className="w-4 h-4 text-[#9B1B30] dark:text-[#f0657b] shrink-0" />
-            </div>
-            <div className="text-lg sm:text-xl font-bold font-mono-tabular text-slate-900 dark:text-white">
-              {formatVND(kpiMetrics.closingBalance)}
-            </div>
-            <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-              <span>Sau GD cuối kỳ ({kpiMetrics.closingDate})</span>
-            </div>
-          </div>
-        </section>
+              {/* KPI 4: Số dư đầu */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    Số dư đầu
+                  </span>
+                  <Wallet className="w-4 h-4 text-slate-400 shrink-0" />
+                </div>
+                <div className="text-lg sm:text-xl font-bold font-mono-tabular text-slate-900 dark:text-white">
+                  {formatVND(kpiMetrics.openingBalance)}
+                </div>
+                <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                  <span>Trước GD đầu kỳ ({kpiMetrics.openingDate})</span>
+                </div>
+              </div>
 
-        {/* SECONDARY 4-COLUMN BREAKDOWN ROW: Lương, Thưởng & phụ cấp, Ăn ca & ngoài giờ, Phí dịch vụ */}
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div
-            onClick={() => {
-              setSelectedCategory(selectedCategory === 'Lương' ? 'ALL' : 'Lương');
-              setActiveSection('ledger');
-            }}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
-          >
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              Lương (kỳ 1, kỳ 2, V2)
-            </div>
-            <div className="text-base sm:text-lg font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400 mt-1">
-              +{formatVND(kpiMetrics.salaryTotal)}
-            </div>
-            <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
-              {kpiMetrics.salaryCount} giao dịch
-            </div>
-          </div>
+              {/* KPI 5: Số dư cuối */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    Số dư cuối
+                  </span>
+                  <Wallet className="w-4 h-4 text-[#9B1B30] dark:text-[#f0657b] shrink-0" />
+                </div>
+                <div className="text-lg sm:text-xl font-bold font-mono-tabular text-slate-900 dark:text-white">
+                  {formatVND(kpiMetrics.closingBalance)}
+                </div>
+                <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                  <span>Sau GD cuối kỳ ({kpiMetrics.closingDate})</span>
+                </div>
+              </div>
+            </section>
 
-          <div
-            onClick={() => {
-              setSelectedCategory(
-                selectedCategory === 'Thưởng & Phụ cấp' ? 'ALL' : 'Thưởng & Phụ cấp'
-              );
-              setActiveSection('ledger');
-            }}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
-          >
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              Thưởng & phụ cấp (BSL, lễ, tết)
-            </div>
-            <div className="text-base sm:text-lg font-bold font-mono-tabular text-[#9A742B] dark:text-[#E5C158] mt-1">
-              +{formatVND(kpiMetrics.bonusTotal)}
-            </div>
-            <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
-              {kpiMetrics.bonusCount} giao dịch
-            </div>
-          </div>
+            {/* SECONDARY 4-COLUMN BREAKDOWN ROW: Lương, Thưởng & phụ cấp, Ăn ca & ngoài giờ, Phí dịch vụ */}
+            <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div
+                onClick={() => {
+                  setSelectedCategory(selectedCategory === 'Lương' ? 'ALL' : 'Lương');
+                  setActiveSection('ledger');
+                }}
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
+              >
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Lương (kỳ 1, kỳ 2, V2)
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400 mt-1">
+                  +{formatVND(kpiMetrics.salaryTotal)}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
+                  {kpiMetrics.salaryCount} giao dịch
+                </div>
+              </div>
 
-          <div
-            onClick={() => {
-              setSelectedCategory(selectedCategory === 'Ăn ca' ? 'Ngoài giờ' : 'Ăn ca');
-              setActiveSection('ledger');
-            }}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
-          >
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              Ăn ca & ngoài giờ
-            </div>
-            <div className="text-base sm:text-lg font-bold font-mono-tabular text-[#9A742B] dark:text-[#E5C158] mt-1">
-              +{formatVND(kpiMetrics.mealTotal + kpiMetrics.overtimeTotal)}
-            </div>
-            <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
-              Ăn ca: +{formatVND(kpiMetrics.mealTotal)} · NG: +{formatVND(kpiMetrics.overtimeTotal)}
-            </div>
-          </div>
+              <div
+                onClick={() => {
+                  setSelectedCategory(
+                    selectedCategory === 'Thưởng & Phụ cấp' ? 'ALL' : 'Thưởng & Phụ cấp'
+                  );
+                  setActiveSection('ledger');
+                }}
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
+              >
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Thưởng & phụ cấp (BSL, lễ, tết)
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono-tabular text-[#9A742B] dark:text-[#E5C158] mt-1">
+                  +{formatVND(kpiMetrics.bonusTotal)}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
+                  {kpiMetrics.bonusCount} giao dịch
+                </div>
+              </div>
 
-          <div
-            onClick={() => {
-              setSelectedCategory(selectedCategory === 'Phí dịch vụ' ? 'ALL' : 'Phí dịch vụ');
-              setActiveSection('ledger');
-            }}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
-          >
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              Phí dịch vụ & lãi thấu chi
-            </div>
-            <div className="text-base sm:text-lg font-bold font-mono-tabular text-rose-600 dark:text-rose-400 mt-1">
-              -{formatVND(kpiMetrics.feeTotal + kpiMetrics.overdraftInterestTotal)}
-            </div>
-            <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
-              {kpiMetrics.feeCount} giao dịch
-            </div>
-          </div>
-        </section>
+              <div
+                onClick={() => {
+                  setSelectedCategory(selectedCategory === 'Ăn ca' ? 'Ngoài giờ' : 'Ăn ca');
+                  setActiveSection('ledger');
+                }}
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
+              >
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Ăn ca & ngoài giờ
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono-tabular text-[#9A742B] dark:text-[#E5C158] mt-1">
+                  +{formatVND(kpiMetrics.mealTotal + kpiMetrics.overtimeTotal)}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
+                  Ăn ca: +{formatVND(kpiMetrics.mealTotal)} · NG: +{formatVND(kpiMetrics.overtimeTotal)}
+                </div>
+              </div>
+
+              <div
+                onClick={() => {
+                  setSelectedCategory(selectedCategory === 'Phí dịch vụ' ? 'ALL' : 'Phí dịch vụ');
+                  setActiveSection('ledger');
+                }}
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
+              >
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Phí dịch vụ & lãi thấu chi
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono-tabular text-rose-600 dark:text-rose-400 mt-1">
+                  -{formatVND(kpiMetrics.feeTotal + kpiMetrics.overdraftInterestTotal)}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
+                  {kpiMetrics.feeCount} giao dịch
+                </div>
+              </div>
+            </section>
+          </>
+        )}
 
         {/* Interactive Year / Month & Search / #Tag Filter Bar */}
         <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">

@@ -1,0 +1,219 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.ownerId == request.auth.uid && data.ownerId == userId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 256 &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLedgerMeta(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'currency', 'statementPeriod', 'lastUpdated', 'hasCustomImport', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'currency', 'statementPeriod', 'lastUpdated', 'hasCustomImport', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.ownerId == request.auth.uid && data.ownerId == userId &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 16 &&
+        data.statementPeriod is string && data.statementPeriod.size() >= 1 && data.statementPeriod.size() <= 160 &&
+        data.lastUpdated is string && data.lastUpdated.size() >= 1 && data.lastUpdated.size() <= 64 &&
+        data.hasCustomImport is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, userId, txId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'date', 'displayDate', 'year', 'month', 'sheetName',
+          'trcd', 'trcdnm', 'refNo', 'description', 'debit', 'credit',
+          'balance', 'beforeBalance', 'category', 'isUnclear', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'id', 'date', 'displayDate', 'year', 'month', 'sheetName',
+          'trcd', 'trcdnm', 'refNo', 'description', 'debit', 'credit',
+          'balance', 'beforeBalance', 'trTime', 'category', 'isUnclear',
+          'manualOverride', 'sortIndex', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.ownerId == request.auth.uid && data.ownerId == userId &&
+        isValidId(data.id) && data.id == txId &&
+        data.date is string && data.date.size() >= 1 && data.date.size() <= 20 &&
+        data.displayDate is string && data.displayDate.size() >= 1 && data.displayDate.size() <= 20 &&
+        data.year is int && data.year >= 1990 && data.year <= 2100 &&
+        data.month is int && data.month >= 1 && data.month <= 12 &&
+        data.sheetName is string && data.sheetName.size() <= 128 &&
+        data.trcd is string && data.trcd.size() <= 32 &&
+        data.trcdnm is string && data.trcdnm.size() <= 128 &&
+        data.refNo is string && data.refNo.size() <= 128 &&
+        data.description is string && data.description.size() <= 1000 &&
+        data.debit is number && data.debit >= 0 &&
+        data.credit is number && data.credit >= 0 &&
+        data.balance is number &&
+        data.beforeBalance is number &&
+        (!('trTime' in data) || (data.trTime is string && data.trTime.size() <= 32)) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 128 &&
+        data.isUnclear is bool &&
+        (!('manualOverride' in data) || data.manualOverride is bool) &&
+        (!('sortIndex' in data) || (data.sortIndex is int && data.sortIndex >= 0)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTagRule(data, userId, ruleId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'category', 'keywords', 'direction', 'priority',
+          'description', 'isCustom', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'id', 'category', 'keywords', 'direction', 'priority',
+          'description', 'isCustom', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.ownerId == request.auth.uid && data.ownerId == userId &&
+        isValidId(data.id) && data.id == ruleId &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 128 &&
+        data.keywords is list && data.keywords.size() <= 100 &&
+        (data.keywords.size() == 0 || (data.keywords[0] is string && data.keywords[0].size() <= 120)) &&
+        data.direction is string && data.direction.size() <= 10 &&
+        data.direction in ['IN', 'OUT', 'BOTH'] &&
+        data.priority is int && data.priority >= 0 && data.priority <= 1000 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.isCustom is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+      allow list: if false;
+      allow create: if isVerifiedUser() && isOwner(userId) && isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isOwner(userId) && isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+
+      match /ledger/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isOwner(userId) && isValidId(docId) &&
+          isValidLedgerMeta(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId);
+        allow update: if isVerifiedUser() && isOwner(userId) && isValidId(docId) &&
+          isValidLedgerMeta(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'currency', 'statementPeriod', 'lastUpdated', 'hasCustomImport', 'updatedAt'
+          ]) &&
+          parentUserExists(userId);
+        allow delete: if isVerifiedUser() && isOwner(userId) && isValidId(docId) &&
+          existing().ownerId == request.auth.uid;
+      }
+
+      match /transactions/{txId} {
+        allow get: if isOwner(userId) && isValidId(txId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isOwner(userId) && isValidId(txId) &&
+          isValidTransaction(incoming(), userId, txId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId);
+        allow update: if isVerifiedUser() && isOwner(userId) && isValidId(txId) &&
+          isValidTransaction(incoming(), userId, txId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'category', 'isUnclear', 'manualOverride', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'date', 'displayDate', 'year', 'month', 'sheetName', 'trcd', 'trcdnm',
+              'refNo', 'description', 'debit', 'credit', 'balance', 'beforeBalance',
+              'trTime', 'category', 'isUnclear', 'manualOverride', 'sortIndex', 'updatedAt'
+            ])
+          ) &&
+          parentUserExists(userId);
+        allow delete: if isVerifiedUser() && isOwner(userId) && isValidId(txId) &&
+          existing().ownerId == request.auth.uid;
+      }
+
+      match /rules/{ruleId} {
+        allow get: if isOwner(userId) && isValidId(ruleId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isOwner(userId) && isValidId(ruleId) &&
+          isValidTagRule(incoming(), userId, ruleId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId);
+        allow update: if isVerifiedUser() && isOwner(userId) && isValidId(ruleId) &&
+          isValidTagRule(incoming(), userId, ruleId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'keywords', 'direction', 'priority', 'description', 'updatedAt'
+          ]) &&
+          parentUserExists(userId);
+        allow delete: if isVerifiedUser() && isOwner(userId) && isValidId(ruleId) &&
+          existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

@@ -1057,9 +1057,9 @@ export function buildStandaloneIphoneHtml(
       <button class="btn" style="min-height:32px;padding:4px 12px;font-size:12px;" onclick="hideToast()">Đóng</button>
     </div>
 
-    <!-- PRIMARY 5 KPIs: Tổng thu nhập tiền lương, Tổng thu, Tổng chi, Số dư đầu năm, Số dư cuối năm -->
-    <section class="kpi-grid-5">
-      <div class="kpi-box stagger-1">
+    <!-- PRIMARY 5 KPIs: Tổng thu nhập tiền lương, Tổng thu, Tổng chi, Số dư đầu, Số dư cuối -->
+    <section class="kpi-grid-5" id="primary-kpi-section">
+      <div class="kpi-box stagger-1" id="kpi-card-income">
         <div class="kpi-head">
           <span class="kpi-label">Tổng thu nhập tiền lương</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2.2"><line x1="7" y1="7" x2="17" y2="17"/><polyline points="17 7 17 17 7 17"/></svg>
@@ -1068,7 +1068,7 @@ export function buildStandaloneIphoneHtml(
         <div class="kpi-foot" id="kpi-income-sub">0 khoản · Lương, thưởng, ăn ca, NG</div>
       </div>
 
-      <div class="kpi-box clickable stagger-2" onclick="quickFilterDirection('IN')" title="Bấm để xem tất cả giao dịch tiền vào">
+      <div class="kpi-box clickable stagger-2" id="kpi-card-total-in" onclick="quickFilterDirection('IN')" title="Bấm để xem tất cả giao dịch tiền vào">
         <div class="kpi-head">
           <span class="kpi-label">Tổng thu</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2.2"><line x1="7" y1="7" x2="17" y2="17"/><polyline points="17 7 17 17 7 17"/></svg>
@@ -1077,7 +1077,7 @@ export function buildStandaloneIphoneHtml(
         <div class="kpi-foot" id="kpi-total-in-sub">0 giao dịch · Lãi TG: +0 ₫</div>
       </div>
 
-      <div class="kpi-box clickable stagger-3" onclick="quickFilterDirection('OUT')" title="Bấm để xem tất cả giao dịch tiền ra">
+      <div class="kpi-box clickable stagger-3" id="kpi-card-spending" onclick="quickFilterDirection('OUT')" title="Bấm để xem tất cả giao dịch tiền ra">
         <div class="kpi-head">
           <span class="kpi-label">Tổng chi</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--crimson)" stroke-width="2.2"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
@@ -1086,18 +1086,18 @@ export function buildStandaloneIphoneHtml(
         <div class="kpi-foot" id="kpi-spending-sub">Phí DV: -0 ₫ · Lãi TC: -0 ₫</div>
       </div>
 
-      <div class="kpi-box stagger-4">
+      <div class="kpi-box stagger-4" id="kpi-card-opening">
         <div class="kpi-head">
-          <span class="kpi-label">Số dư đầu năm</span>
+          <span class="kpi-label">Số dư đầu</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
         </div>
         <div class="kpi-num mono" id="kpi-opening">0 ₫</div>
         <div class="kpi-foot" id="kpi-opening-sub">Trước GD đầu kỳ</div>
       </div>
 
-      <div class="kpi-box stagger-5">
+      <div class="kpi-box stagger-5" id="kpi-card-closing">
         <div class="kpi-head">
-          <span class="kpi-label">Số dư cuối năm</span>
+          <span class="kpi-label">Số dư cuối</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--bordeaux)" stroke-width="2"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
         </div>
         <div class="kpi-num mono" id="kpi-closing">0 ₫</div>
@@ -1106,7 +1106,7 @@ export function buildStandaloneIphoneHtml(
     </section>
 
     <!-- SECONDARY 4 BREAKDOWN KPIs -->
-    <section class="kpi-sub-grid-4">
+    <section class="kpi-sub-grid-4" id="sub-kpi-section">
       <div class="kpi-box clickable stagger-1" onclick="quickFilterTag('Lương')">
         <div style="font-size:12px;color:var(--muted);">Lương (kỳ 1, kỳ 2, V2)</div>
         <div class="kpi-num-sm mono text-green" id="sub-salary">+0 ₫</div>
@@ -2306,7 +2306,7 @@ export function buildStandaloneIphoneHtml(
 
       // Chronological sort for accurate balances & KPIs
       const chrono = [...filtered].sort((a, b) => (a.date > b.date ? 1 : a.date < b.date ? -1 : 0));
-      let totalCredit = 0, creditCount = 0, totalDebit = 0;
+      let totalCredit = 0, creditCount = 0, totalDebit = 0, debitCount = 0;
       let salaryTotal = 0, salaryCount = 0;
       let bonusTotal = 0, bonusCount = 0;
       let mealTotal = 0, mealCount = 0;
@@ -2318,6 +2318,7 @@ export function buildStandaloneIphoneHtml(
         totalCredit += t.credit;
         if (t.credit > 0) creditCount++;
         totalDebit += t.debit;
+        if (t.debit > 0) debitCount++;
         if (t.category === 'Lương') { salaryTotal += t.credit; salaryCount++; }
         else if (t.category === 'Thưởng & Phụ cấp') { bonusTotal += t.credit; bonusCount++; }
         else if (t.category === 'Ăn ca') { mealTotal += t.credit; mealCount++; }
@@ -2337,17 +2338,55 @@ export function buildStandaloneIphoneHtml(
       const impliedOutflow = Math.max(totalDebit, openingBalance + totalCredit - closingBalance);
       const totalSpending = (selectedCategory === 'ALL' && !q && directionFilter === 'ALL') ? impliedOutflow : totalDebit;
 
-      // Update 5 Primary KPIs
-      document.getElementById('kpi-income').textContent = '+' + fmtVND(totalIncome);
-      document.getElementById('kpi-income-sub').textContent = totalIncomeCount + ' khoản · Lương, thưởng, ăn ca, NG';
-      document.getElementById('kpi-total-in').textContent = '+' + fmtVND(totalCredit);
-      document.getElementById('kpi-total-in-sub').textContent = creditCount + ' giao dịch · Lãi TG: +' + fmtVND(interestTotal);
-      document.getElementById('kpi-spending').textContent = '-' + fmtVND(totalSpending);
-      document.getElementById('kpi-spending-sub').textContent = 'Phí DV: -' + fmtVND(feeTotal) + ' · Lãi TC: -' + fmtVND(overdraftTotal);
-      document.getElementById('kpi-opening').textContent = fmtVND(openingBalance);
-      document.getElementById('kpi-opening-sub').textContent = 'Trước GD đầu kỳ (' + openingDate + ')';
-      document.getElementById('kpi-closing').textContent = fmtVND(closingBalance);
-      document.getElementById('kpi-closing-sub').textContent = 'Sau GD cuối kỳ (' + closingDate + ')';
+      const primaryGrid = document.getElementById('primary-kpi-section');
+      const cardIncome = document.getElementById('kpi-card-income');
+      const cardTotalIn = document.getElementById('kpi-card-total-in');
+      const cardSpending = document.getElementById('kpi-card-spending');
+      const cardOpening = document.getElementById('kpi-card-opening');
+      const cardClosing = document.getElementById('kpi-card-closing');
+      const subKpiSection = document.getElementById('sub-kpi-section');
+
+      if (selectedCategory !== 'ALL') {
+        const selectedRule = rules.find(r => r.category === selectedCategory);
+        const isTagInflow = (totalCredit > 0 && totalDebit === 0)
+          ? true
+          : (totalCredit === 0 && totalDebit === 0 && selectedRule && selectedRule.direction === 'IN')
+            ? true
+            : (totalCredit > totalDebit);
+
+        if (primaryGrid) primaryGrid.style.gridTemplateColumns = 'minmax(0, 420px)';
+        if (subKpiSection) subKpiSection.classList.add('hidden');
+        if (cardIncome) cardIncome.classList.add('hidden');
+        if (cardOpening) cardOpening.classList.add('hidden');
+        if (cardClosing) cardClosing.classList.add('hidden');
+        if (cardTotalIn) cardTotalIn.classList.toggle('hidden', !isTagInflow);
+        if (cardSpending) cardSpending.classList.toggle('hidden', isTagInflow);
+
+        document.getElementById('kpi-total-in').textContent = '+' + fmtVND(totalCredit);
+        document.getElementById('kpi-total-in-sub').textContent = '#Tag: ' + selectedCategory + ' · ' + creditCount + ' giao dịch';
+        document.getElementById('kpi-spending').textContent = '-' + fmtVND(totalDebit);
+        document.getElementById('kpi-spending-sub').textContent = '#Tag: ' + selectedCategory + ' · ' + debitCount + ' giao dịch';
+      } else {
+        if (primaryGrid) primaryGrid.style.gridTemplateColumns = '';
+        if (subKpiSection) subKpiSection.classList.remove('hidden');
+        if (cardIncome) cardIncome.classList.remove('hidden');
+        if (cardTotalIn) cardTotalIn.classList.remove('hidden');
+        if (cardSpending) cardSpending.classList.remove('hidden');
+        if (cardOpening) cardOpening.classList.remove('hidden');
+        if (cardClosing) cardClosing.classList.remove('hidden');
+
+        // Update 5 Primary KPIs
+        document.getElementById('kpi-income').textContent = '+' + fmtVND(totalIncome);
+        document.getElementById('kpi-income-sub').textContent = totalIncomeCount + ' khoản · Lương, thưởng, ăn ca, NG';
+        document.getElementById('kpi-total-in').textContent = '+' + fmtVND(totalCredit);
+        document.getElementById('kpi-total-in-sub').textContent = creditCount + ' giao dịch · Lãi TG: +' + fmtVND(interestTotal);
+        document.getElementById('kpi-spending').textContent = '-' + fmtVND(totalSpending);
+        document.getElementById('kpi-spending-sub').textContent = 'Phí DV: -' + fmtVND(feeTotal) + ' · Lãi TC: -' + fmtVND(overdraftTotal);
+        document.getElementById('kpi-opening').textContent = fmtVND(openingBalance);
+        document.getElementById('kpi-opening-sub').textContent = 'Trước GD đầu kỳ (' + openingDate + ')';
+        document.getElementById('kpi-closing').textContent = fmtVND(closingBalance);
+        document.getElementById('kpi-closing-sub').textContent = 'Sau GD cuối kỳ (' + closingDate + ')';
+      }
 
       // Update 4 Secondary KPIs
       document.getElementById('sub-salary').textContent = '+' + fmtVND(salaryTotal);
