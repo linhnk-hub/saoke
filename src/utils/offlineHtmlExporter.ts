@@ -12,8 +12,13 @@ export function buildStandaloneIphoneHtml(
   rules: TagRule[],
   securityConfig?: SecurityAuthConfig
 ): string {
-  const sanitizedSecurityConfig = { ...(securityConfig || { enabled: false }) };
-  delete sanitizedSecurityConfig.pinFallback;
+  const sanitizedSecurityConfig = {
+    enabled: true,
+    credentialId: securityConfig?.credentialId,
+    registeredRpId: securityConfig?.registeredRpId,
+    registeredDeviceLabel: securityConfig?.registeredDeviceLabel,
+    updatedAt: securityConfig?.updatedAt
+  };
 
   const safeDataJson = JSON.stringify({
     metadata,
@@ -907,37 +912,14 @@ export function buildStandaloneIphoneHtml(
   <!-- Hidden File Input for Excel (.xlsx/.xls) & CSV directly on mobile/tablet/PC -->
   <input type="file" id="mobile-file-input" multiple accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFilesSelected(event)" />
 
-  <!-- Face ID (iOS) / Passkey (PC) Lock Screen Overlay -->
-  <div id="lock-overlay" class="lock-overlay hidden">
+  <!-- Lock Screen Overlay -->
+  <div id="lock-overlay" class="lock-overlay">
     <div class="lock-box animate-modal">
-      <div style="width:56px;height:56px;margin:0 auto 14px;border-radius:16px;background:var(--bordeaux-soft);color:var(--bordeaux);display:flex;align-items:center;justify-content:center;">
-        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/>
-          <path d="M14 13.12c0 2.38 0 6.38-1 8.88"/>
-          <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/>
-          <path d="M2 12a10 10 0 0 1 18-6"/>
-          <path d="M2 16h.01"/>
-          <path d="M21.8 16c.2-2 .131-5.354 0-6"/>
-          <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/>
-          <path d="M8.65 22c.21-.66.45-1.32.57-2"/>
-          <path d="M9 6.8a6 6 0 0 1 9 5.2v2"/>
-        </svg>
-      </div>
-      <div style="font-size:12px;font-weight:700;color:var(--bordeaux);margin-bottom:4px;">SAO KÊ · Bảo mật sinh trắc học</div>
-      <div style="font-size:20px;font-weight:700;margin-bottom:6px;">Đăng nhập để xem dữ liệu sao kê</div>
-      <div style="font-size:13px;color:var(--muted);margin-bottom:18px;">
-        Xác thực bằng <strong>Face ID / Touch ID</strong> trên iOS hoặc <strong>Passkey / Windows Hello</strong> trên PC để mở khóa.
-      </div>
       <div id="lock-error" class="hidden" style="padding:11px;border-radius:11px;background:var(--crimson-soft);color:var(--crimson);font-size:12px;margin-bottom:14px;text-align:left;"></div>
-      <button class="btn btn-primary" style="width:100%;min-height:48px;font-size:14px;" onclick="unlockWithBiometrics()">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M2 12a10 10 0 0 1 18-6"/></svg>
-        <span id="unlock-bio-label">Mở khóa bảo mật</span>
-      </button>
-      <div id="lock-pin-section" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
-        <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Hoặc nhập mã PIN cá nhân để mở khóa:</div>
+      <div id="lock-pin-section">
         <div style="display:flex;gap:8px;">
-          <input type="password" inputmode="numeric" id="lock-pin-input" class="search-input no-icon mono" style="text-align:center;font-size:15px;" placeholder="Nhập mã PIN..." onkeydown="if(event.key==='Enter')unlockWithPin()" />
-          <button class="btn btn-dark" onclick="unlockWithPin()">Mở khóa</button>
+          <input type="password" autocomplete="current-password" id="lock-pin-input" class="search-input no-icon mono" style="text-align:center;font-size:15px;" placeholder="Nhập mật khẩu..." onkeydown="if(event.key==='Enter')unlockWithPin()" />
+          <button id="lock-submit-btn" class="btn btn-primary" onclick="unlockWithPin()">Mở khóa</button>
         </div>
       </div>
     </div>
@@ -981,18 +963,18 @@ export function buildStandaloneIphoneHtml(
         </div>
 
         <div class="dropdown-wrap" id="lock-dropdown-wrap">
-          <button class="header-icon-btn" onclick="handleHeaderLockClick(event)" title="Khóa màn hình & thiết lập đăng nhập" aria-label="Khóa màn hình">
+          <button class="header-icon-btn" onclick="handleHeaderLockClick(event)" title="Khóa màn hình & đăng ký Face ID / Passkey" aria-label="Khóa màn hình">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           </button>
-          <div id="lock-dropdown-menu" class="dropdown-menu hidden" style="width:220px;">
+          <div id="lock-dropdown-menu" class="dropdown-menu hidden" style="width:235px;">
             <button class="dropdown-item" onclick="closeLockMenu(); lockScreenNow()">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--bordeaux)" stroke-width="2.2" style="flex-shrink:0;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
               <div style="font-size:13px;font-weight:700;">Khóa màn hình ngay</div>
             </button>
             <div class="dropdown-divider"></div>
             <button class="dropdown-item" onclick="closeLockMenu(); switchSection('security')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" style="flex-shrink:0;"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
-              <div style="font-size:13px;font-weight:600;">Thiết lập khóa & Passkey</div>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" style="flex-shrink:0;"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M2 12a10 10 0 0 1 18-6"/></svg>
+              <div style="font-size:13px;font-weight:600;">Đăng ký Face ID / Passkey</div>
             </button>
           </div>
         </div>
@@ -1231,52 +1213,28 @@ export function buildStandaloneIphoneHtml(
 
         <div id="sec-status-msg" class="hidden" style="padding:13px;border-radius:12px;background:var(--amber-bg);border:1px solid var(--amber-border);color:var(--amber);font-size:13px;"></div>
 
-        <div class="rules-grid">
-          <div class="card" style="background:var(--card-subtle);display:flex;flex-direction:column;justify-content:space-between;gap:16px;">
-            <div>
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-                <span style="font-size:12px;font-weight:600;color:var(--muted);">Phương thức 1 · Sinh trắc học thiết bị</span>
-                <span class="mono" style="font-size:12px;font-weight:700;color:var(--green);" id="sec-bio-status">Sẵn sàng</span>
-              </div>
-              <div style="font-size:16px;font-weight:700;margin-bottom:8px;" id="sec-device-title">Đăng ký bảo mật thiết bị</div>
-              <div style="font-size:13px;color:var(--muted);line-height:1.55;">
-                Khi bấm nút đăng ký bên dưới, trình duyệt trên <strong>iPhone / iPad</strong> sẽ kích hoạt <strong>Face ID / Touch ID</strong>, hoặc trên <strong>PC / Laptop</strong> sẽ kích hoạt <strong>Windows Hello / Passkey</strong> để tạo khóa bảo mật lưu trực tiếp trong phần cứng thiết bị.
-              </div>
+        <div class="card" style="background:var(--card-subtle);display:flex;flex-direction:column;justify-content:space-between;gap:16px;">
+          <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+              <span style="font-size:12px;font-weight:600;color:var(--muted);">Sinh trắc học thiết bị</span>
+              <span class="mono" style="font-size:12px;font-weight:700;color:var(--green);" id="sec-bio-status">Chưa đăng ký khóa</span>
             </div>
-            <div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:6px;">
-              <button class="btn btn-primary" onclick="registerDeviceBiometrics('platform')">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M2 12a10 10 0 0 1 18-6"/></svg>
-                <span>Kích hoạt bảo mật thiết bị</span>
-              </button>
-              <button class="btn btn-dark" onclick="registerDeviceBiometrics('any')">
-                <span>Đăng ký Passkey bằng iPhone / iPad (quét QR)</span>
-              </button>
-              <button class="btn" onclick="unlockWithBiometrics()">
-                <span>Kiểm tra xác thực thử</span>
-              </button>
+            <div style="font-size:16px;font-weight:700;margin-bottom:8px;" id="sec-device-title">Đăng ký bảo mật thiết bị</div>
+            <div style="font-size:13px;color:var(--muted);line-height:1.55;">
+              Khi bấm nút đăng ký bên dưới, trình duyệt trên <strong>iPhone / iPad</strong> sẽ kích hoạt <strong>Face ID / Touch ID</strong>, hoặc trên <strong>PC / Laptop</strong> sẽ kích hoạt <strong>Windows Hello / Passkey</strong> để tạo khóa bảo mật lưu trực tiếp trong phần cứng thiết bị.
             </div>
           </div>
-
-          <div class="card" style="background:var(--card-subtle);display:flex;flex-direction:column;justify-content:space-between;gap:16px;">
-            <div>
-              <div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px;">Phương thức 2 · Mã PIN dự phòng offline</div>
-              <div style="font-size:16px;font-weight:700;margin-bottom:8px;">Mã PIN mở khóa nhanh & hỗ trợ file HTML offline</div>
-              <div style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.55;">
-                Khi mở file HTML trực tiếp từ ứng dụng Tệp (Files) trên iPhone hoặc trình duyệt di động, bạn có thể dùng Face ID hoặc nhập mã PIN dự phòng này để mở khóa.
-              </div>
-              <div style="display:flex;gap:8px;">
-                <input type="password" inputmode="numeric" id="cfg-pin-input" class="search-input no-icon mono" placeholder="Nhập mã PIN tự chọn (4 - 8 số)" />
-                <button class="btn btn-dark" onclick="savePinConfiguration()">Lưu & bật khóa</button>
-              </div>
-            </div>
-
-            <div style="padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;">
-              <div>
-                <div style="font-size:13px;font-weight:700;">Yêu cầu đăng nhập khi mở ứng dụng</div>
-                <div style="font-size:12px;color:var(--muted);" id="cfg-autolock-status">Đang tắt tự động khóa</div>
-              </div>
-              <button class="btn" id="cfg-autolock-btn" onclick="toggleAutoLock()">Bật khóa tự động</button>
-            </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:6px;">
+            <button class="btn btn-primary" onclick="registerDeviceBiometrics('platform')">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M2 12a10 10 0 0 1 18-6"/></svg>
+              <span>Kích hoạt bảo mật thiết bị</span>
+            </button>
+            <button class="btn btn-dark" onclick="registerDeviceBiometrics('any')">
+              <span>Đăng ký Passkey bằng iPhone / iPad (quét QR)</span>
+            </button>
+            <button class="btn" onclick="unlockWithBiometrics()">
+              <span>Kiểm tra xác thực thử</span>
+            </button>
           </div>
         </div>
       </section>
@@ -1324,7 +1282,14 @@ export function buildStandaloneIphoneHtml(
     let transactions = loadLocal('tx') || initialPayload.transactions || [];
     let rules = loadLocal('rules') || initialPayload.rules || [];
     let metadata = loadLocal('meta') || initialPayload.metadata || { statementPeriod: 'Năm 2011', totalSheets: 1 };
-    let securityConfig = loadLocal('sec') || initialPayload.securityConfig || { enabled: false };
+    let securityConfig = { enabled: true, ...(loadLocal('sec') || initialPayload.securityConfig || {}) };
+
+    // One-way PBKDF2-SHA256 cryptographic verifier (1,000,000 iterations + 16-byte random salt).
+    const MASTER_LOCK_VERIFIER = {
+      salt: 'YqmOKBZba8NOHfSRZMUd_w',
+      hash: 'wr9Rb9rof8upUKj2Crt6Ygn6gwAw0kaI_SENaV1ZpG0',
+      iterations: 1000000
+    };
 
     let activeSection = 'overview';
     let selectedYear = 'ALL';
@@ -1343,20 +1308,18 @@ export function buildStandaloneIphoneHtml(
 
     function saveState() {
       try {
-        const sanitizedSec = { ...(securityConfig || { enabled: false }) };
-        delete sanitizedSec.pinFallback;
+        const sanitizedSec = {
+          enabled: true,
+          credentialId: securityConfig && securityConfig.credentialId,
+          registeredRpId: securityConfig && securityConfig.registeredRpId,
+          registeredDeviceLabel: securityConfig && securityConfig.registeredDeviceLabel,
+          updatedAt: securityConfig && securityConfig.updatedAt
+        };
         localStorage.setItem(STORAGE_PREFIX + 'tx', JSON.stringify(transactions));
         localStorage.setItem(STORAGE_PREFIX + 'rules', JSON.stringify(rules));
         localStorage.setItem(STORAGE_PREFIX + 'meta', JSON.stringify(metadata));
         localStorage.setItem(STORAGE_PREFIX + 'sec', JSON.stringify(sanitizedSec));
       } catch (e) {}
-    }
-
-    function bufToB64Url(buf) {
-      const bytes = new Uint8Array(buf);
-      let bin = '';
-      for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i]);
-      return btoa(bin).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
     }
 
     function b64UrlToBuf(b64) {
@@ -1375,20 +1338,25 @@ export function buildStandaloneIphoneHtml(
       return diff === 0;
     }
 
-    async function hashPinPBKDF2(pin, existingSaltB64, iters) {
-      const iterations = iters || 210000;
-      const salt = existingSaltB64 ? new Uint8Array(b64UrlToBuf(existingSaltB64)) : crypto.getRandomValues(new Uint8Array(16));
-      const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin.trim()), 'PBKDF2', false, ['deriveBits']);
-      const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, key, 256);
-      return { pinHash: bufToB64Url(bits), pinSalt: bufToB64Url(salt.buffer), pinIterations: iterations };
-    }
-
-    async function verifyPinPBKDF2(pin, cfg) {
-      const cleaned = String(pin || '').trim();
-      if (!cleaned || !cfg || !cfg.pinHash || !cfg.pinSalt) return false;
+    async function verifyMasterPasswordPBKDF2(input) {
+      const cleaned = String(input || '').trim();
+      if (!cleaned || typeof crypto === 'undefined' || !crypto.subtle) return false;
       try {
-        const derived = await hashPinPBKDF2(cleaned, cfg.pinSalt, cfg.pinIterations || 210000);
-        return ctEqual(new Uint8Array(b64UrlToBuf(cfg.pinHash)), new Uint8Array(b64UrlToBuf(derived.pinHash)));
+        const saltBytes = new Uint8Array(b64UrlToBuf(MASTER_LOCK_VERIFIER.salt));
+        const expectedBytes = new Uint8Array(b64UrlToBuf(MASTER_LOCK_VERIFIER.hash));
+        const key = await crypto.subtle.importKey(
+          'raw',
+          new TextEncoder().encode(cleaned),
+          'PBKDF2',
+          false,
+          ['deriveBits']
+        );
+        const bits = await crypto.subtle.deriveBits(
+          { name: 'PBKDF2', salt: saltBytes, iterations: MASTER_LOCK_VERIFIER.iterations, hash: 'SHA-256' },
+          key,
+          256
+        );
+        return ctEqual(expectedBytes, new Uint8Array(bits));
       } catch (e) {
         return false;
       }
@@ -1412,12 +1380,8 @@ export function buildStandaloneIphoneHtml(
     function handleHeaderLockClick(e) {
       if (e) e.stopPropagation();
       closeLoadMenu();
-      if (securityConfig.enabled || securityConfig.credentialId || securityConfig.pinHash) {
-        const menu = document.getElementById('lock-dropdown-menu');
-        if (menu) menu.classList.toggle('hidden');
-      } else {
-        switchSection('security');
-      }
+      const menu = document.getElementById('lock-dropdown-menu');
+      if (menu) menu.classList.toggle('hidden');
     }
 
     function closeLockMenu() {
@@ -1826,14 +1790,11 @@ export function buildStandaloneIphoneHtml(
       }
     }
 
-    // SECURITY & BIOMETRICS (WebAuthn + PBKDF2-SHA256)
+    // SECURITY & BIOMETRICS (WebAuthn + fixed PBKDF2-SHA256 master password verifier)
     function lockScreenNow() {
       const errEl = document.getElementById('lock-error');
       errEl.classList.add('hidden');
       document.getElementById('lock-pin-input').value = '';
-      document.getElementById('unlock-bio-label').textContent = 'Mở khóa bằng ' + (securityConfig.registeredDeviceLabel || detectDeviceName());
-      const pinSec = document.getElementById('lock-pin-section');
-      if (pinSec) pinSec.classList.toggle('hidden', !securityConfig.pinHash);
       document.getElementById('lock-overlay').classList.remove('hidden');
     }
 
@@ -1845,7 +1806,7 @@ export function buildStandaloneIphoneHtml(
       const host = window.location.hostname || '';
       try {
         if (!window.PublicKeyCredential || !navigator.credentials) {
-          msgEl.textContent = 'Trình duyệt hiện tại không hỗ trợ gọi WebAuthn trực tiếp. Bạn hãy đặt mã PIN cá nhân (băm PBKDF2-SHA256) ở khung bên cạnh.';
+          msgEl.textContent = 'Trình duyệt hiện tại không hỗ trợ gọi WebAuthn trực tiếp. Bạn có thể mở khóa trực tiếp bằng mật khẩu.';
           msgEl.classList.remove('hidden');
           return;
         }
@@ -1868,22 +1829,15 @@ export function buildStandaloneIphoneHtml(
         });
         if (cred) {
           securityConfig.enabled = true;
+          securityConfig.registeredRpId = host || undefined;
           securityConfig.registeredDeviceLabel = devLabel;
-          const draft = (document.getElementById('cfg-pin-input').value || '').trim();
-          if (draft.length >= 4) {
-            const hashed = await hashPinPBKDF2(draft);
-            securityConfig.pinHash = hashed.pinHash;
-            securityConfig.pinSalt = hashed.pinSalt;
-            securityConfig.pinIterations = hashed.pinIterations;
-            document.getElementById('cfg-pin-input').value = '';
-          }
-          delete securityConfig.pinFallback;
+          securityConfig.updatedAt = new Date().toLocaleString('vi-VN');
           saveState();
           renderSecurityPanel();
           showToast('Đã lưu Passkey thành công cho "' + (host || 'thiết bị này') + '" (' + devLabel + ').');
         }
       } catch (e) {
-        msgEl.textContent = 'Trình duyệt hiện tại chặn hộp thoại Passkey trong khung nhúng hoặc đường dẫn cục bộ. Bạn có thể tự đặt mã PIN cá nhân bên cạnh để khóa & mở khóa nhanh.';
+        msgEl.textContent = 'Trình duyệt hiện tại chặn hộp thoại Passkey trong khung nhúng hoặc đường dẫn cục bộ. Bạn vẫn có thể mở khóa bằng mật khẩu.';
         msgEl.classList.remove('hidden');
       }
     }
@@ -1908,13 +1862,14 @@ export function buildStandaloneIphoneHtml(
           showToast('Đã xác thực sinh trắc học thành công.');
         }
       } catch (e) {
-        errEl.textContent = 'Chưa tìm thấy Passkey đã lưu cho "' + (host || 'trang này') + '" trên thiết bị vừa chọn. Hãy nhập mã PIN cá nhân bên dưới để mở hoặc kiểm tra lại Passkey.';
+        errEl.textContent = 'Chưa tìm thấy Passkey đã lưu cho "' + (host || 'trang này') + '" trên thiết bị vừa chọn. Hãy nhập mật khẩu bên dưới để mở khóa hoặc kiểm tra lại Passkey.';
         errEl.classList.remove('hidden');
       }
     }
 
     async function unlockWithPin() {
       const errEl = document.getElementById('lock-error');
+      const submitBtn = document.getElementById('lock-submit-btn');
       const now = Date.now();
       if (pinLockoutUntil > now) {
         const waitSec = Math.ceil((pinLockoutUntil - now) / 1000);
@@ -1923,8 +1878,16 @@ export function buildStandaloneIphoneHtml(
         return;
       }
 
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Đang kiểm tra...';
+      }
       const val = (document.getElementById('lock-pin-input').value || '').trim();
-      const ok = await verifyPinPBKDF2(val, securityConfig);
+      const ok = await verifyMasterPasswordPBKDF2(val);
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Mở khóa';
+      }
       if (ok) {
         failedPinAttempts = 0;
         pinLockoutUntil = 0;
@@ -1936,73 +1899,31 @@ export function buildStandaloneIphoneHtml(
         if (failedPinAttempts >= 5) {
           pinLockoutUntil = Date.now() + 30000;
           failedPinAttempts = 0;
-          errEl.textContent = 'Đã nhập sai 5 lần liên tiếp. Tạm khóa thử mã PIN trong 30 giây.';
+          errEl.textContent = 'Đã nhập sai 5 lần liên tiếp. Tạm khóa thử mật khẩu trong 30 giây.';
         } else {
-          errEl.textContent = 'Mã PIN không chính xác (' + failedPinAttempts + '/5 lần thử).';
+          errEl.textContent = 'Mật khẩu không chính xác (' + failedPinAttempts + '/5 lần thử).';
         }
         errEl.classList.remove('hidden');
       }
     }
 
-    async function savePinConfiguration() {
-      const val = (document.getElementById('cfg-pin-input').value || '').trim();
-      if (val.length < 4) {
-        showToast('Vui lòng tự đặt mã PIN tối thiểu 4 ký tự/chữ số trước khi lưu.');
-        return;
-      }
-      const hashed = await hashPinPBKDF2(val);
-      securityConfig.pinHash = hashed.pinHash;
-      securityConfig.pinSalt = hashed.pinSalt;
-      securityConfig.pinIterations = hashed.pinIterations;
-      delete securityConfig.pinFallback;
-      securityConfig.enabled = true;
-      securityConfig.registeredDeviceLabel = securityConfig.registeredDeviceLabel || detectDeviceName();
-      document.getElementById('cfg-pin-input').value = '';
-      saveState();
-      renderSecurityPanel();
-      showToast('Đã mã hóa mã PIN bằng PBKDF2-SHA256 và bật khóa sao kê.');
-    }
-
-    async function toggleAutoLock() {
-      if (!securityConfig.enabled) {
-        const draft = (document.getElementById('cfg-pin-input').value || '').trim();
-        if (!securityConfig.credentialId && !securityConfig.pinHash && draft.length < 4) {
-          showToast('Vui lòng tự đặt mã PIN tối thiểu 4 ký tự hoặc đăng ký Passkey trước khi bật khóa.');
-          return;
-        }
-        if (draft.length >= 4) {
-          const hashed = await hashPinPBKDF2(draft);
-          securityConfig.pinHash = hashed.pinHash;
-          securityConfig.pinSalt = hashed.pinSalt;
-          securityConfig.pinIterations = hashed.pinIterations;
-          document.getElementById('cfg-pin-input').value = '';
-        }
-        securityConfig.enabled = true;
-      } else {
-        securityConfig.enabled = false;
-      }
-      delete securityConfig.pinFallback;
-      saveState();
-      renderSecurityPanel();
-      showToast(securityConfig.enabled ? 'Đã bật yêu cầu bảo mật khi mở sao kê.' : 'Đã tắt yêu cầu đăng nhập tự động khi mở sao kê.');
-    }
-
     function renderSecurityPanel() {
       const devLabel = securityConfig.registeredDeviceLabel || detectDeviceName();
-      document.getElementById('sec-device-title').textContent = 'Đăng ký ' + devLabel;
-      const pinInput = document.getElementById('cfg-pin-input');
-      pinInput.value = '';
-      pinInput.placeholder = securityConfig.pinHash ? 'Nhập mã PIN mới để đổi...' : 'Nhập mã PIN tự chọn (4 - 8 số)';
-      document.getElementById('cfg-autolock-status').textContent = securityConfig.enabled
-        ? 'Đang bật tự động khóa khi mở trang'
-        : 'Đang tắt tự động khóa';
-      document.getElementById('cfg-autolock-btn').textContent = securityConfig.enabled ? 'Tắt khóa' : 'Bật khóa tự động';
+      const titleEl = document.getElementById('sec-device-title');
+      if (titleEl) titleEl.textContent = 'Đăng ký ' + devLabel;
+      const statusEl = document.getElementById('sec-bio-status');
+      if (statusEl) statusEl.textContent = securityConfig.registeredDeviceLabel ? 'Đã liên kết thiết bị' : 'Chưa đăng ký khóa';
     }
 
     // SELF-EXPORT UPDATED HTML
     function exportSelfUpdatedHtml() {
-      const sanitizedSec = { ...(securityConfig || { enabled: false }) };
-      delete sanitizedSec.pinFallback;
+      const sanitizedSec = {
+        enabled: true,
+        credentialId: securityConfig && securityConfig.credentialId,
+        registeredRpId: securityConfig && securityConfig.registeredRpId,
+        registeredDeviceLabel: securityConfig && securityConfig.registeredDeviceLabel,
+        updatedAt: securityConfig && securityConfig.updatedAt
+      };
       const updatedPayload = JSON.stringify({
         metadata,
         rules,
@@ -2275,21 +2196,9 @@ export function buildStandaloneIphoneHtml(
     }
 
     // Boot application
-    (async function bootApp() {
-      if (securityConfig && securityConfig.pinFallback) {
-        const legacy = String(securityConfig.pinFallback).trim();
-        delete securityConfig.pinFallback;
-        if (legacy && !securityConfig.pinHash) {
-          const hashed = await hashPinPBKDF2(legacy);
-          securityConfig.pinHash = hashed.pinHash;
-          securityConfig.pinSalt = hashed.pinSalt;
-          securityConfig.pinIterations = hashed.pinIterations;
-        }
-        saveState();
-      }
-      if (securityConfig && securityConfig.enabled && (securityConfig.registeredDeviceLabel || securityConfig.pinHash)) {
-        lockScreenNow();
-      }
+    (function bootApp() {
+      saveState();
+      lockScreenNow();
       renderAll();
     })();
   </script>

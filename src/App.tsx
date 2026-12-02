@@ -16,7 +16,6 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sun,
-  Unlock,
   Upload,
   Wallet
 } from 'lucide-react';
@@ -36,15 +35,13 @@ import {
 import { parseIpcasExcelFiles } from './utils/excelParser';
 import {
   detectDeviceAuthLabel,
-  hashPinWithSalt,
   isPlatformAuthenticatorSupported,
   loadSecurityConfig,
-  migrateLegacySecurityConfig,
   registerPasskeyOrFaceId,
   saveSecurityConfig,
   SecurityAuthConfig,
-  verifyPasskeyOrFaceId,
-  verifyPinHash
+  verifyMasterPassword,
+  verifyPasskeyOrFaceId
 } from './utils/webauthnAuth';
 
 const STORAGE_KEY_TX = 'saoke_ipcas_transactions_v3';
@@ -163,15 +160,11 @@ export default function App() {
   // Rule Editor State
   const [newKeywordByRule, setNewKeywordByRule] = useState<Record<string, string>>({});
 
-  // Authentication State (WebAuthn + PBKDF2-SHA256 hashed PIN)
+  // Authentication State (WebAuthn + fixed PBKDF2-SHA256 master password verifier)
   const [securityConfig, setSecurityConfig] = useState<SecurityAuthConfig>(() =>
     loadSecurityConfig()
   );
-  const [isLocked, setIsLocked] = useState<boolean>(() => {
-    const cfg = loadSecurityConfig();
-    return Boolean(cfg.enabled && (cfg.credentialId || cfg.pinHash || cfg.pinFallback));
-  });
-  const [pinDraft, setPinDraft] = useState<string>('');
+  const [isLocked, setIsLocked] = useState<boolean>(true);
   const [unlockPinInput, setUnlockPinInput] = useState<string>('');
   const [failedPinAttempts, setFailedPinAttempts] = useState<number>(0);
   const [pinLockoutUntil, setPinLockoutUntil] = useState<number>(0);
@@ -184,9 +177,8 @@ export default function App() {
     isPlatformAuthenticatorSupported().then((supported) => {
       setBiometricSupported(supported);
     });
-    migrateLegacySecurityConfig(loadSecurityConfig()).then((migrated) => {
-      setSecurityConfig(migrated);
-    });
+    // Ensure any legacy stored config is normalized without PIN fields
+    saveSecurityConfig(loadSecurityConfig());
   }, []);
 
   const updateSecurityConfig = (next: SecurityAuthConfig) => {
@@ -200,26 +192,14 @@ export default function App() {
     const res = await registerPasskeyOrFaceId(mode);
 
     if (res.success && res.credentialId) {
-      let pinMeta: Pick<SecurityAuthConfig, 'pinHash' | 'pinSalt' | 'pinIterations'> = {
-        pinHash: securityConfig.pinHash,
-        pinSalt: securityConfig.pinSalt,
-        pinIterations: securityConfig.pinIterations
-      };
-      const draft = pinDraft.trim();
-      if (draft.length >= 4) {
-        pinMeta = await hashPinWithSalt(draft);
-        setPinDraft('');
-      }
       const nextCfg: SecurityAuthConfig = {
         ...securityConfig,
-        ...pinMeta,
         enabled: true,
         credentialId: res.credentialId,
         registeredRpId: res.registeredRpId,
         registeredDeviceLabel: res.deviceLabel,
         updatedAt: new Date().toLocaleString('vi-VN')
       };
-      delete nextCfg.pinFallback;
       updateSecurityConfig(nextCfg);
       setIsAuthBusy(false);
       setStatusMessage(
@@ -230,7 +210,7 @@ export default function App() {
       setIsAuthBusy(false);
       setAuthMessage(
         res.error ||
-          'Trình duyệt hiện tại chặn hộp thoại Passkey trong khung nhúng. Bạn có thể đặt mã PIN cá nhân (băm PBKDF2-SHA256) bên cạnh để bảo vệ dữ liệu.'
+          'Trình duyệt hiện tại chặn hộp thoại Passkey trong khung nhúng. Bạn có thể mở khóa trực tiếp bằng mật khẩu.'
       );
     }
   };
@@ -253,7 +233,7 @@ export default function App() {
     } else {
       setAuthMessage(
         res.error ||
-          'Không thể xác thực sinh trắc học. Vui lòng thử lại hoặc nhập mã PIN đã cài đặt bên dưới.'
+          'Không thể xác thực sinh trắc học. Vui lòng thử lại hoặc nhập mật khẩu bên dưới.'
       );
     }
   };
@@ -268,7 +248,7 @@ export default function App() {
     }
 
     setIsAuthBusy(true);
-    const isValid = await verifyPinHash(unlockPinInput, securityConfig);
+    const isValid = await verifyMasterPassword(unlockPinInput);
     setIsAuthBusy(false);
 
     if (isValid) {
@@ -283,37 +263,11 @@ export default function App() {
       if (nextAttempts >= 5) {
         setPinLockoutUntil(Date.now() + 30000);
         setFailedPinAttempts(0);
-        setAuthMessage('Đã nhập sai 5 lần liên tiếp. Tạm khóa thử mã PIN trong 30 giây.');
+        setAuthMessage('Đã nhập sai 5 lần liên tiếp. Tạm khóa thử mật khẩu trong 30 giây.');
       } else {
-        setAuthMessage(`Mã PIN không chính xác (${nextAttempts}/5 lần thử).`);
+        setAuthMessage(`Mật khẩu không chính xác (${nextAttempts}/5 lần thử).`);
       }
     }
-  };
-
-  const handleSavePinConfig = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = pinDraft.trim();
-    if (cleaned.length < 4) {
-      setAuthMessage('Vui lòng tự đặt mã PIN tối thiểu 4 ký tự/chữ số trước khi lưu.');
-      return;
-    }
-    setIsAuthBusy(true);
-    const hashed = await hashPinWithSalt(cleaned);
-    setIsAuthBusy(false);
-
-    const nextCfg: SecurityAuthConfig = {
-      ...securityConfig,
-      ...hashed,
-      enabled: true,
-      registeredDeviceLabel: securityConfig.registeredDeviceLabel || deviceAuthLabel,
-      updatedAt: new Date().toLocaleString('vi-VN')
-    };
-    delete nextCfg.pinFallback;
-    updateSecurityConfig(nextCfg);
-    setPinDraft('');
-    setAuthMessage(null);
-    setStatusMessage('Đã mã hóa mã PIN bằng PBKDF2-SHA256 (salt ngẫu nhiên) và bật khóa sao kê.');
-    setTimeout(() => setStatusMessage(null), 4000);
   };
 
   useEffect(() => {
@@ -839,16 +793,10 @@ export default function App() {
           <div ref={lockMenuRef} className="relative">
             <button
               type="button"
-              onClick={() => {
-                if (securityConfig.enabled || securityConfig.credentialId || securityConfig.pinHash) {
-                  setLockMenuOpen((prev) => !prev);
-                } else {
-                  setActiveSection('security');
-                }
-              }}
+              onClick={() => setLockMenuOpen((prev) => !prev)}
               aria-expanded={lockMenuOpen}
               aria-haspopup="menu"
-              title="Khóa màn hình & thiết lập đăng nhập"
+              title="Khóa màn hình & đăng ký Face ID / Passkey"
               aria-label="Khóa màn hình"
               className="p-2 text-white/90 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl transition-colors min-h-[38px] min-w-[38px] flex items-center justify-center cursor-pointer"
             >
@@ -858,7 +806,7 @@ export default function App() {
             {lockMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 z-50 text-slate-800 dark:text-slate-100"
+                className="absolute right-0 mt-2 w-60 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 z-50 text-slate-800 dark:text-slate-100"
               >
                 <button
                   type="button"
@@ -882,8 +830,8 @@ export default function App() {
                   }}
                   className="w-full px-3.5 py-2.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-2.5 cursor-pointer text-xs sm:text-sm font-medium"
                 >
-                  <KeyRound className="w-4 h-4 text-slate-500 shrink-0" />
-                  <span>Thiết lập khóa & Passkey</span>
+                  <Fingerprint className="w-4 h-4 text-slate-500 shrink-0" />
+                  <span>Đăng ký Face ID / Passkey</span>
                 </button>
               </div>
             )}
@@ -901,75 +849,35 @@ export default function App() {
         </div>
       </header>
 
-      {/* FACE ID (iOS) / PASSKEY (PC) LOCK SCREEN OVERLAY */}
+      {/* LOCK SCREEN OVERLAY */}
       {isLocked && (
         <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xl flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6 text-center">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-[#9B1B30]/10 dark:bg-[#9B1B30]/20 text-[#9B1B30] dark:text-[#f0657b] flex items-center justify-center">
-              <Fingerprint className="w-8 h-8" />
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="text-xs font-semibold text-[#9B1B30] dark:text-[#f0657b]">
-                SAO KÊ · Bảo mật sinh trắc học
-              </div>
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-                Đăng nhập để xem dữ liệu sao kê
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                Xác thực bằng <strong>Face ID / Touch ID</strong> trên iOS hoặc{' '}
-                <strong>Passkey / Windows Hello</strong> trên PC để mở khóa.
-              </p>
-            </div>
-
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-7 shadow-2xl space-y-4 text-center">
             {authMessage && (
               <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 text-left">
                 {authMessage}
               </div>
             )}
 
-            <div className="space-y-3">
-              <button
-                type="button"
-                onClick={handleUnlockWithFaceIdOrPasskey}
-                disabled={isAuthBusy}
-                className="w-full py-3.5 px-4 rounded-xl bg-[#9B1B30] hover:bg-[#7D1526] text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2.5 cursor-pointer"
-              >
-                <Fingerprint className="w-5 h-5 shrink-0" />
-                <span>
-                  {isAuthBusy
-                    ? 'Đang chờ xác thực thiết bị...'
-                    : `Mở khóa bằng ${securityConfig.registeredDeviceLabel || deviceAuthLabel}`}
-                </span>
-              </button>
-
-              {securityConfig.pinHash && (
-                <form
-                  onSubmit={handleUnlockWithPin}
-                  className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5"
+            <form onSubmit={handleUnlockWithPin} className="space-y-3">
+              <div className="flex items-center gap-2">
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={unlockPinInput}
+                  onChange={(e) => setUnlockPinInput(e.target.value)}
+                  placeholder="Nhập mật khẩu..."
+                  className="flex-1 px-3.5 py-2.5 text-center font-mono-tabular text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:border-[#9B1B30]"
+                />
+                <button
+                  type="submit"
+                  disabled={isAuthBusy}
+                  className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-[#9B1B30] hover:bg-[#7D1526] text-white rounded-xl transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
                 >
-                  <label className="block text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Hoặc nhập mã PIN cá nhân để mở khóa:
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="password"
-                      inputMode="numeric"
-                      value={unlockPinInput}
-                      onChange={(e) => setUnlockPinInput(e.target.value)}
-                      placeholder="Nhập mã PIN..."
-                      className="flex-1 px-3.5 py-2.5 text-center font-mono-tabular text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:border-[#9B1B30]"
-                    />
-                    <button
-                      type="submit"
-                      className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
-                    >
-                      Mở khóa
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
+                  {isAuthBusy ? 'Đang kiểm tra...' : 'Mở khóa'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -1746,201 +1654,85 @@ export default function App() {
               </div>
             )}
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              {/* Left Column: WebAuthn Face ID / Passkey Setup */}
-              <div className="lg:col-span-7 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      Phương thức 1 · Sinh trắc học thiết bị
-                    </span>
-                    <span className="text-xs font-mono-tabular font-semibold text-[#1E6B38] dark:text-emerald-400">
-                      {securityConfig.credentialId ? 'Đã liên kết thiết bị' : 'Chưa đăng ký khóa'}
-                    </span>
-                  </div>
-
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                    Đăng ký {deviceAuthLabel}
-                  </h3>
-
-                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Passkey được gắn riêng theo từng tên miền (hiện tại: <code>{typeof window !== 'undefined' ? window.location.hostname : ''}</code>). Nếu bạn muốn mở khóa trên PC bằng <strong>iPhone / iPad</strong>, hãy bấm nút <strong>Đăng ký bằng iPhone / iPad (quét QR)</strong> để lưu Passkey vào ứng dụng Mật khẩu trên iPhone trước.
-                  </p>
-
-                  <div className="pt-2 space-y-1.5 text-xs text-slate-500 dark:text-slate-400">
-                    <div>
-                      · Thiết bị nhận diện: <strong className="text-slate-800 dark:text-slate-200">{deviceAuthLabel}</strong>
-                    </div>
-                    <div>
-                      · Tên miền đã lưu khóa:{' '}
-                      <strong className="text-slate-800 dark:text-slate-200">
-                        {securityConfig.registeredRpId || 'Chưa lưu Passkey trên tên miền này'}
-                      </strong>
-                    </div>
-                    <div>
-                      · Trạng thái phần cứng WebAuthn:{' '}
-                      <strong className="text-slate-800 dark:text-slate-200">
-                        {biometricSupported ? 'Sẵn sàng trên thiết bị này' : 'Sử dụng qua Passkey / PIN'}
-                      </strong>
-                    </div>
-                    {securityConfig.updatedAt && (
-                      <div>
-                        · Cập nhật lần cuối:{' '}
-                        <span className="font-mono-tabular">{securityConfig.updatedAt}</span>
-                      </div>
-                    )}
-                  </div>
+            <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    Sinh trắc học thiết bị
+                  </span>
+                  <span className="text-xs font-mono-tabular font-semibold text-[#1E6B38] dark:text-emerald-400">
+                    {securityConfig.credentialId ? 'Đã liên kết thiết bị' : 'Chưa đăng ký khóa'}
+                  </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => handleRegisterFaceIdOrPasskey('platform')}
-                    disabled={isAuthBusy}
-                    className="px-4 py-3 text-xs sm:text-sm font-semibold bg-[#9B1B30] hover:bg-[#7D1526] text-white rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
-                  >
-                    <Fingerprint className="w-4 h-4 shrink-0" />
-                    <span>
-                      {securityConfig.credentialId
-                        ? `Thiết lập lại ${deviceAuthLabel}`
-                        : `Kích hoạt ${deviceAuthLabel}`}
-                    </span>
-                  </button>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Đăng ký {deviceAuthLabel}
+                </h3>
 
-                  <button
-                    type="button"
-                    onClick={() => handleRegisterFaceIdOrPasskey('any')}
-                    disabled={isAuthBusy}
-                    className="px-4 py-3 text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:opacity-90 transition-opacity flex items-center gap-2 cursor-pointer"
-                  >
-                    <KeyRound className="w-4 h-4 shrink-0" />
-                    <span>Đăng ký Passkey bằng iPhone / iPad (quét QR)</span>
-                  </button>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Passkey được gắn riêng theo từng tên miền (hiện tại: <code>{typeof window !== 'undefined' ? window.location.hostname : ''}</code>). Nếu bạn muốn mở khóa trên PC bằng <strong>iPhone / iPad</strong>, hãy bấm nút <strong>Đăng ký Passkey bằng iPhone / iPad (quét QR)</strong> để lưu Passkey vào ứng dụng Mật khẩu trên iPhone trước.
+                </p>
 
-                  {securityConfig.credentialId && (
-                    <button
-                      type="button"
-                      onClick={handleUnlockWithFaceIdOrPasskey}
-                      disabled={isAuthBusy}
-                      className="px-4 py-3 text-xs sm:text-sm font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
-                    >
-                      Kiểm tra xác thực thử
-                    </button>
+                <div className="pt-2 space-y-1.5 text-xs text-slate-500 dark:text-slate-400">
+                  <div>
+                    · Thiết bị nhận diện: <strong className="text-slate-800 dark:text-slate-200">{deviceAuthLabel}</strong>
+                  </div>
+                  <div>
+                    · Tên miền đã lưu khóa:{' '}
+                    <strong className="text-slate-800 dark:text-slate-200">
+                      {securityConfig.registeredRpId || 'Chưa lưu Passkey trên tên miền này'}
+                    </strong>
+                  </div>
+                  <div>
+                    · Trạng thái phần cứng WebAuthn:{' '}
+                    <strong className="text-slate-800 dark:text-slate-200">
+                      {biometricSupported ? 'Sẵn sàng trên thiết bị này' : 'Sử dụng qua Passkey / mật khẩu'}
+                    </strong>
+                  </div>
+                  {securityConfig.updatedAt && (
+                    <div>
+                      · Cập nhật lần cuối:{' '}
+                      <span className="font-mono-tabular">{securityConfig.updatedAt}</span>
+                    </div>
                   )}
                 </div>
               </div>
 
-              {/* Right Column: Backup PIN & Auto-lock Toggle */}
-              <div className="lg:col-span-5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5">
-                <form onSubmit={handleSavePinConfig} className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      Phương thức 2 · Mã PIN dự phòng offline
-                    </span>
-                    <KeyRound className="w-4 h-4 text-[#9A742B]" />
-                  </div>
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => handleRegisterFaceIdOrPasskey('platform')}
+                  disabled={isAuthBusy}
+                  className="px-4 py-3 text-xs sm:text-sm font-semibold bg-[#9B1B30] hover:bg-[#7D1526] text-white rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
+                >
+                  <Fingerprint className="w-4 h-4 shrink-0" />
+                  <span>
+                    {securityConfig.credentialId
+                      ? `Thiết lập lại ${deviceAuthLabel}`
+                      : `Kích hoạt ${deviceAuthLabel}`}
+                  </span>
+                </button>
 
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                    Mã PIN mở khóa nhanh & hỗ trợ file HTML offline
-                  </h3>
+                <button
+                  type="button"
+                  onClick={() => handleRegisterFaceIdOrPasskey('any')}
+                  disabled={isAuthBusy}
+                  className="px-4 py-3 text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:opacity-90 transition-opacity flex items-center gap-2 cursor-pointer"
+                >
+                  <KeyRound className="w-4 h-4 shrink-0" />
+                  <span>Đăng ký Passkey bằng iPhone / iPad (quét QR)</span>
+                </button>
 
-                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Khi mở file HTML offline trực tiếp từ ứng dụng Tệp (Files) trên iPhone theo giao thức <code>file://</code>, bạn có thể dùng Face ID hoặc nhập mã PIN dự phòng này để mở khóa.
-                  </p>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      {securityConfig.pinHash
-                        ? 'Đổi mã PIN cá nhân (đã mã hóa PBKDF2-SHA256):'
-                        : 'Đặt mã PIN cá nhân (tối thiểu 4 ký tự/số):'}
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="password"
-                        inputMode="numeric"
-                        maxLength={12}
-                        value={pinDraft}
-                        onChange={(e) => setPinDraft(e.target.value)}
-                        placeholder={
-                          securityConfig.pinHash
-                            ? 'Nhập mã PIN mới để đổi...'
-                            : 'Nhập mã PIN tự chọn (4 - 8 số)'
-                        }
-                        className="flex-1 px-3.5 py-2.5 text-sm font-mono-tabular rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:border-[#9B1B30]"
-                      />
-                      <button
-                        type="submit"
-                        disabled={isAuthBusy}
-                        className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
-                      >
-                        Lưu & bật khóa
-                      </button>
-                    </div>
-                  </div>
-                </form>
-
-                <div className="pt-4 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
-                  <div className="text-xs">
-                    <div className="font-semibold text-slate-800 dark:text-slate-200">
-                      Yêu cầu đăng nhập khi mở ứng dụng
-                    </div>
-                    <div className="text-slate-500 dark:text-slate-400">
-                      {securityConfig.enabled
-                        ? 'Đang bật tự động khóa khi mở trang'
-                        : 'Đang tắt tự động khóa'}
-                    </div>
-                  </div>
-
-                  {securityConfig.enabled ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        updateSecurityConfig({
-                          ...securityConfig,
-                          enabled: false
-                        });
-                        setStatusMessage('Đã tắt yêu cầu đăng nhập tự động khi mở sao kê.');
-                        setTimeout(() => setStatusMessage(null), 3500);
-                      }}
-                      className="px-3.5 py-2 text-xs font-semibold text-rose-600 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                    >
-                      <Unlock className="w-3.5 h-3.5" />
-                      <span>Tắt khóa</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const draft = pinDraft.trim();
-                        if (!securityConfig.credentialId && !securityConfig.pinHash && draft.length < 4) {
-                          setAuthMessage('Vui lòng tự đặt mã PIN tối thiểu 4 chữ số hoặc đăng ký Passkey trước khi bật khóa tự động.');
-                          return;
-                        }
-                        let pinMeta: Pick<SecurityAuthConfig, 'pinHash' | 'pinSalt' | 'pinIterations'> = {
-                          pinHash: securityConfig.pinHash,
-                          pinSalt: securityConfig.pinSalt,
-                          pinIterations: securityConfig.pinIterations
-                        };
-                        if (draft.length >= 4) {
-                          pinMeta = await hashPinWithSalt(draft);
-                          setPinDraft('');
-                        }
-                        updateSecurityConfig({
-                          ...securityConfig,
-                          ...pinMeta,
-                          enabled: true
-                        });
-                        setAuthMessage(null);
-                        setStatusMessage('Đã bật yêu cầu bảo mật khi mở sao kê.');
-                        setTimeout(() => setStatusMessage(null), 3500);
-                      }}
-                      className="px-3.5 py-2 text-xs font-semibold text-[#1E6B38] bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                    >
-                      <Lock className="w-3.5 h-3.5" />
-                      <span>Bật khóa tự động</span>
-                    </button>
-                  )}
-                </div>
+                {securityConfig.credentialId && (
+                  <button
+                    type="button"
+                    onClick={handleUnlockWithFaceIdOrPasskey}
+                    disabled={isAuthBusy}
+                    className="px-4 py-3 text-xs sm:text-sm font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
+                  >
+                    Kiểm tra xác thực thử
+                  </button>
+                )}
               </div>
             </div>
           </section>

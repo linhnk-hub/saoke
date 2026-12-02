@@ -2,31 +2,49 @@ export interface SecurityAuthConfig {
   enabled: boolean;
   credentialId?: string; // Base64URL encoded WebAuthn credential rawId
   registeredRpId?: string; // Hostname where the credential was created (e.g. linhnk-hub.github.io)
-  pinHash?: string; // Base64URL PBKDF2-SHA256 digest (no plaintext PIN ever stored)
-  pinSalt?: string; // Base64URL 16-byte cryptographic random salt
-  pinIterations?: number; // KDF iterations (210000)
-  pinFallback?: string; // Legacy field (automatically migrated & wiped)
   registeredDeviceLabel?: string;
   updatedAt?: string;
 }
 
 const STORAGE_KEY_SECURITY = 'saoke_ipcas_security_auth_v1';
-const DEFAULT_PBKDF2_ITERATIONS = 210000;
+
+// One-way PBKDF2-SHA256 cryptographic verifier (1,000,000 iterations + 16-byte random salt).
+// Plaintext passcode is never stored in source code, bundle, or localStorage.
+const MASTER_LOCK_VERIFIER = {
+  salt: 'YqmOKBZba8NOHfSRZMUd_w',
+  hash: 'wr9Rb9rof8upUKj2Crt6Ygn6gwAw0kaI_SENaV1ZpG0',
+  iterations: 1000000
+} as const;
 
 export function loadSecurityConfig(): SecurityAuthConfig {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_SECURITY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        enabled: true,
+        credentialId: typeof parsed.credentialId === 'string' ? parsed.credentialId : undefined,
+        registeredRpId: typeof parsed.registeredRpId === 'string' ? parsed.registeredRpId : undefined,
+        registeredDeviceLabel:
+          typeof parsed.registeredDeviceLabel === 'string' ? parsed.registeredDeviceLabel : undefined,
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : undefined
+      };
+    }
   } catch {
     // ignore
   }
-  return { enabled: false };
+  return { enabled: true };
 }
 
 export function saveSecurityConfig(config: SecurityAuthConfig): void {
   try {
-    const sanitized: SecurityAuthConfig = { ...config };
-    delete sanitized.pinFallback;
+    const sanitized: SecurityAuthConfig = {
+      enabled: true,
+      credentialId: config.credentialId,
+      registeredRpId: config.registeredRpId,
+      registeredDeviceLabel: config.registeredDeviceLabel,
+      updatedAt: config.updatedAt
+    };
     localStorage.setItem(STORAGE_KEY_SECURITY, JSON.stringify(sanitized));
   } catch {
     // ignore
@@ -62,79 +80,36 @@ function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-export async function hashPinWithSalt(
-  pin: string,
-  existingSaltB64?: string,
-  iterations: number = DEFAULT_PBKDF2_ITERATIONS
-): Promise<{ pinHash: string; pinSalt: string; pinIterations: number }> {
-  const saltBytes = existingSaltB64
-    ? new Uint8Array(base64UrlToBuffer(existingSaltB64))
-    : crypto.getRandomValues(new Uint8Array(16));
-
-  const encoder = new TextEncoder();
-  const keyMaterial = await crypto.subtle.importKey(
-    'raw',
-    encoder.encode(pin.trim()),
-    'PBKDF2',
-    false,
-    ['deriveBits']
-  );
-
-  const derivedBits = await crypto.subtle.deriveBits(
-    {
-      name: 'PBKDF2',
-      salt: saltBytes,
-      iterations,
-      hash: 'SHA-256'
-    },
-    keyMaterial,
-    256
-  );
-
-  return {
-    pinHash: bufferToBase64Url(derivedBits),
-    pinSalt: bufferToBase64Url(saltBytes.buffer),
-    pinIterations: iterations
-  };
-}
-
-export async function verifyPinHash(
-  pin: string,
-  config: SecurityAuthConfig
-): Promise<boolean> {
-  const cleaned = pin.trim();
-  if (!cleaned || !config.pinHash || !config.pinSalt) {
+export async function verifyMasterPassword(password: string): Promise<boolean> {
+  const cleaned = password.trim();
+  if (!cleaned || typeof crypto === 'undefined' || !crypto.subtle) {
     return false;
   }
   try {
-    const derived = await hashPinWithSalt(
-      cleaned,
-      config.pinSalt,
-      config.pinIterations || DEFAULT_PBKDF2_ITERATIONS
+    const saltBytes = new Uint8Array(base64UrlToBuffer(MASTER_LOCK_VERIFIER.salt));
+    const expectedBytes = new Uint8Array(base64UrlToBuffer(MASTER_LOCK_VERIFIER.hash));
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(cleaned),
+      'PBKDF2',
+      false,
+      ['deriveBits']
     );
-    const expectedBytes = new Uint8Array(base64UrlToBuffer(config.pinHash));
-    const actualBytes = new Uint8Array(base64UrlToBuffer(derived.pinHash));
+    const derivedBits = await crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: saltBytes,
+        iterations: MASTER_LOCK_VERIFIER.iterations,
+        hash: 'SHA-256'
+      },
+      keyMaterial,
+      256
+    );
+    const actualBytes = new Uint8Array(derivedBits);
     return constantTimeEqual(expectedBytes, actualBytes);
   } catch {
     return false;
   }
-}
-
-export async function migrateLegacySecurityConfig(
-  config: SecurityAuthConfig
-): Promise<SecurityAuthConfig> {
-  if (!config.pinFallback) return config;
-  const legacyPin = config.pinFallback.trim();
-  const next: SecurityAuthConfig = { ...config };
-  delete next.pinFallback;
-  if (legacyPin && !next.pinHash) {
-    const hashed = await hashPinWithSalt(legacyPin);
-    next.pinHash = hashed.pinHash;
-    next.pinSalt = hashed.pinSalt;
-    next.pinIterations = hashed.pinIterations;
-  }
-  saveSecurityConfig(next);
-  return next;
 }
 
 export function detectDeviceAuthLabel(): string {
@@ -326,7 +301,7 @@ export async function verifyPasskeyOrFaceId(
     return {
       success: false,
       error: isMissingOrCancelled
-        ? `Chưa tìm thấy Passkey đã lưu cho "${hostname || 'trang này'}" trên thiết bị bạn vừa chọn (hoặc thao tác đã bị hủy). Hãy mở khóa bằng mã PIN dự phòng, rồi vào mục Bảo mật để bấm "Đăng ký Passkey bằng iPhone / iPad (quét QR)" hoặc đăng ký trực tiếp trên iPhone trước khi dùng tính năng mở khóa chéo.`
+        ? `Chưa tìm thấy Passkey đã lưu cho "${hostname || 'trang này'}" trên thiết bị bạn vừa chọn (hoặc thao tác đã bị hủy). Hãy mở khóa bằng mật khẩu, rồi vào phần Đăng ký Face ID / Passkey để bấm "Đăng ký Passkey bằng iPhone / iPad (quét QR)" hoặc đăng ký trực tiếp trên iPhone trước khi dùng tính năng mở khóa chéo.`
         : rawMsg || 'Xác thực bị từ chối.'
     };
   }
