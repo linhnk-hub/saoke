@@ -1003,15 +1003,16 @@ export function buildStandaloneIphoneHtml(
       </div>
     </section>
 
-    <!-- INTERACTIVE YEAR / MONTH / #TAG / SEARCH BAR -->
-    <section class="card" style="display:flex;flex-direction:column;gap:12px;">
-      <div class="filter-strip" id="year-month-strip"></div>
-      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;border-top:1px solid var(--border);">
-        <div class="filter-strip" id="tag-filter-strip" style="flex:1;min-width:240px;"></div>
-        <div class="search-wrap">
+    <!-- INTERACTIVE YEAR / MONTH / SEARCH / #TAG BAR -->
+    <section class="card" style="display:flex;flex-direction:column;gap:10px;">
+      <div class="filter-strip" id="year-strip"></div>
+      <div class="filter-strip hidden" id="month-strip" style="padding-top:8px;border-top:1px solid var(--border);"></div>
+      <div style="display:flex;flex-direction:column;gap:10px;padding-top:10px;border-top:1px solid var(--border);">
+        <div class="search-wrap" style="width:100%;">
           <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           <input type="search" id="global-search" class="search-input" placeholder="Tìm nội dung (rem), số tiền, mã giao dịch..." oninput="renderAll()" />
         </div>
+        <div class="filter-strip" id="tag-filter-strip"></div>
       </div>
     </section>
 
@@ -1892,20 +1893,28 @@ export function buildStandaloneIphoneHtml(
       document.getElementById('meta-unclear-link').textContent = unclearList.length + ' giao dịch nội dung chưa rõ';
       document.getElementById('single-year-hint').classList.toggle('hidden', years.length > 1);
 
-      // Render Year & Month strip
-      let ymHtml = '<span style="font-size:12px;font-weight:700;color:var(--muted);margin-right:4px;">Năm:</span>';
-      ymHtml += '<button class="chip-btn ' + (selectedYear === 'ALL' ? 'active' : '') + '" onclick="setYear(\\'ALL\\')">Tất cả (' + years.length + ' năm)</button>';
+      // Render Year strip
+      let yearHtml = '<span style="font-size:12px;font-weight:700;color:var(--muted);margin-right:4px;">Năm:</span>';
+      yearHtml += '<button class="chip-btn ' + (selectedYear === 'ALL' ? 'active' : '') + '" onclick="setYear(\\'ALL\\')">Tất cả (' + years.length + ' năm)</button>';
       years.forEach(y => {
-        ymHtml += '<button class="chip-btn mono ' + (String(selectedYear) === String(y) ? 'active' : '') + '" onclick="setYear(' + y + ')">' + y + '</button>';
+        yearHtml += '<button class="chip-btn mono ' + (String(selectedYear) === String(y) ? 'active' : '') + '" onclick="setYear(' + y + ')">' + y + '</button>';
       });
+      document.getElementById('year-strip').innerHTML = yearHtml;
+
+      // Render Month strip below Year strip
+      const monthStrip = document.getElementById('month-strip');
       if (months.length > 1) {
-        ymHtml += '<span style="color:var(--border);margin:0 4px;">|</span><span style="font-size:12px;font-weight:700;color:var(--muted);">Tháng:</span>';
-        ymHtml += '<button class="chip-btn ' + (selectedMonth === 'ALL' ? 'active-dark' : '') + '" onclick="setMonth(\\'ALL\\')">Cả năm</button>';
+        let monthHtml = '<span style="font-size:12px;font-weight:700;color:var(--muted);margin-right:4px;">Tháng:</span>';
+        monthHtml += '<button class="chip-btn ' + (selectedMonth === 'ALL' ? 'active-dark' : '') + '" onclick="setMonth(\\'ALL\\')">Cả năm</button>';
         months.forEach(m => {
-          ymHtml += '<button class="chip-btn mono ' + (String(selectedMonth) === String(m) ? 'active-dark' : '') + '" onclick="setMonth(' + m + ')">T' + String(m).padStart(2, '0') + '</button>';
+          monthHtml += '<button class="chip-btn mono ' + (String(selectedMonth) === String(m) ? 'active-dark' : '') + '" onclick="setMonth(' + m + ')">T' + String(m).padStart(2, '0') + '</button>';
         });
+        monthStrip.innerHTML = monthHtml;
+        monthStrip.classList.remove('hidden');
+      } else {
+        monthStrip.innerHTML = '';
+        monthStrip.classList.add('hidden');
       }
-      document.getElementById('year-month-strip').innerHTML = ymHtml;
 
       // Render #Tag strip
       let tagHtml = '<span style="font-size:12px;font-weight:700;color:var(--muted);margin-right:4px;">#Tag:</span>';

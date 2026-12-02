@@ -4,7 +4,6 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Check,
-  Download,
   Filter,
   Fingerprint,
   HelpCircle,
@@ -36,7 +35,6 @@ import {
   parseAttachedIpcasDataset
 } from './utils/ipcasClassifier';
 import { parseIpcasExcelFiles } from './utils/excelParser';
-import { openStandaloneHtmlInNewTab } from './utils/offlineHtmlExporter';
 import {
   detectDeviceAuthLabel,
   isPlatformAuthenticatorSupported,
@@ -908,17 +906,6 @@ export default function App() {
               </button>
 
               <button
-                onClick={() =>
-                  openStandaloneHtmlInNewTab(transactions, metadata, rules, securityConfig)
-                }
-                title="Mở bản đóng gói 1 file HTML đầy đủ tính năng để xem online trên điện thoại, máy tính bảng"
-                className="px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[40px] cursor-pointer"
-              >
-                <Download className="w-4 h-4 shrink-0 text-[#1E6B38] dark:text-emerald-400" />
-                <span>Xem HTML di động online</span>
-              </button>
-
-              <button
                 onClick={() => {
                   if (securityConfig.enabled || securityConfig.credentialId || securityConfig.pinFallback) {
                     setIsLocked(true);
@@ -1094,8 +1081,9 @@ export default function App() {
           </div>
         </section>
 
-        {/* Interactive Year / Month & #Tag Filter Bar */}
+        {/* Interactive Year / Month & Search / #Tag Filter Bar */}
         <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
+          {/* Year row */}
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 mr-1">
               Năm:
@@ -1129,42 +1117,53 @@ export default function App() {
                 {yr}
               </button>
             ))}
-
-            {availableMonths.length > 1 && (
-              <>
-                <span className="text-slate-300 dark:text-slate-700 mx-1">|</span>
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
-                  Tháng:
-                </span>
-                <button
-                  onClick={() => setSelectedMonth('ALL')}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    selectedMonth === 'ALL'
-                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  Cả năm
-                </button>
-                {availableMonths.map((m) => (
-                  <button
-                    key={m}
-                    onClick={() => setSelectedMonth(m)}
-                    className={`px-2.5 py-1 text-xs font-mono-tabular font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      selectedMonth === m
-                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
-                  >
-                    T{String(m).padStart(2, '0')}
-                  </button>
-                ))}
-              </>
-            )}
           </div>
 
-          {/* Category / #Tag Filter & Search Input */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+          {/* Month row below Year row */}
+          {availableMonths.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 mr-1">
+                Tháng:
+              </span>
+              <button
+                onClick={() => setSelectedMonth('ALL')}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  selectedMonth === 'ALL'
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
+                }`}
+              >
+                Cả năm
+              </button>
+              {availableMonths.map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setSelectedMonth(m)}
+                  className={`px-2.5 py-1 text-xs font-mono-tabular font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    selectedMonth === m
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
+                  }`}
+                >
+                  T{String(m).padStart(2, '0')}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Search Input above #Tag Filter */}
+          <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="relative w-full">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm nội dung (rem), số tiền, mã giao dịch..."
+                className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 focus:outline-none focus:border-[#9B1B30]"
+              />
+            </div>
+
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 mr-1">
                 #Tag:
@@ -1210,17 +1209,6 @@ export default function App() {
                   {cat}
                 </button>
               ))}
-            </div>
-
-            <div className="relative min-w-[260px] sm:min-w-[320px]">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm nội dung (rem), số tiền, mã giao dịch..."
-                className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 focus:outline-none focus:border-[#9B1B30]"
-              />
             </div>
           </div>
         </section>
