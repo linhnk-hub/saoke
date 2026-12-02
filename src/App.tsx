@@ -15,7 +15,6 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   Sun,
   Trash2,
   Upload,
@@ -33,13 +32,10 @@ import {
   DEFAULT_CATEGORIES,
   DEFAULT_STATEMENT_METADATA,
   DEFAULT_TAG_RULES,
-  evaluateAiTagMatch,
   evaluateTransactionClassification,
-  INCOME_CATEGORIES,
   mergeDefaultTagRules,
   normalizeVietnamese,
-  parseAttachedIpcasDataset,
-  suggestAiKeywordsForNewTag
+  parseAttachedIpcasDataset
 } from './utils/ipcasClassifier';
 import { parseIpcasExcelFiles } from './utils/excelParser';
 import {
@@ -116,9 +112,8 @@ export default function App() {
   const [selectedYear, setSelectedYear] = useState<number | 'ALL'>('ALL');
   const [selectedMonth, setSelectedMonth] = useState<number | 'ALL'>('ALL');
   const [selectedCategory, setSelectedCategory] = useState<
-    TransactionCategory | 'ALL' | 'TOTAL_INCOME'
+    TransactionCategory | 'ALL'
   >('ALL');
-  const [aiTagFilter, setAiTagFilter] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [directionFilter, setDirectionFilter] = useState<'ALL' | 'IN' | 'OUT'>('ALL');
 
@@ -157,7 +152,6 @@ export default function App() {
   const [newTagDirection, setNewTagDirection] = useState<'IN' | 'OUT' | 'BOTH'>('OUT');
   const [newTagKeywordsInput, setNewTagKeywordsInput] = useState<string>('');
   const [newTagDescription, setNewTagDescription] = useState<string>('');
-  const [newTagAiHintCount, setNewTagAiHintCount] = useState<number | null>(null);
 
   // Authentication State (WebAuthn + fixed PBKDF2-SHA256 master password verifier)
   const [securityConfig, setSecurityConfig] = useState<SecurityAuthConfig>(() =>
@@ -396,7 +390,6 @@ export default function App() {
         setSelectedYear('ALL');
         setSelectedMonth('ALL');
         setSelectedCategory('ALL');
-        setAiTagFilter(false);
         setStatusMessage(
           `Đã nạp thành công ${result.transactions.length.toLocaleString('vi-VN')} giao dịch từ ${result.sheetSummaries.length} sheet (${result.metadata.statementPeriod}).`
         );
@@ -419,7 +412,6 @@ export default function App() {
     setSelectedYear('ALL');
     setSelectedMonth('ALL');
     setSelectedCategory('ALL');
-    setAiTagFilter(false);
     setStatusMessage('Đã đặt lại dữ liệu từ file sao kê năm 2011 đính kèm.');
     setTimeout(() => setStatusMessage(null), 4000);
   };
@@ -478,18 +470,7 @@ export default function App() {
     setNewTagDirection('OUT');
     setNewTagKeywordsInput('');
     setNewTagDescription('');
-    setNewTagAiHintCount(null);
     setAddTagModalOpen(true);
-  };
-
-  const handleRunAiKeywordSuggestion = (nameVal: string = newTagName, dirVal: 'IN' | 'OUT' | 'BOTH' = newTagDirection) => {
-    const trimmed = nameVal.trim();
-    if (!trimmed) return;
-    const suggestion = suggestAiKeywordsForNewTag(trimmed, dirVal, transactions);
-    if (suggestion.suggestedKeywords.length > 0) {
-      setNewTagKeywordsInput(suggestion.suggestedKeywords.join(', '));
-    }
-    setNewTagAiHintCount(suggestion.matchedTransactionsCount);
   };
 
   const handleCreateCustomTag = (e: React.FormEvent) => {
@@ -539,9 +520,8 @@ export default function App() {
     setRules(updatedRules);
     handleReclassifyAll(updatedRules);
     setSelectedCategory(existing ? existing.category : cleanedName);
-    setAiTagFilter(true);
     setAddTagModalOpen(false);
-    setStatusMessage(`Đã thêm #Tag "${cleanedName}" và bật bộ lọc AI phù hợp theo tag.`);
+    setStatusMessage(`Đã thêm #Tag "${cleanedName}".`);
     setTimeout(() => setStatusMessage(null), 4500);
   };
 
@@ -581,52 +561,12 @@ export default function App() {
     return Array.from(set).sort((a, b) => a - b);
   }, [transactions, selectedYear]);
 
-  const aiMatchMap = useMemo(() => {
-    const map = new Map<string, { isDirectCategory: boolean; reason?: string; suggestedTag?: string }>();
-    if (!aiTagFilter) return map;
-
-    if (selectedCategory !== 'ALL') {
-      transactions.forEach((t) => {
-        const res = evaluateAiTagMatch(t, selectedCategory, rules);
-        if (res.matched) {
-          map.set(t.id, {
-            isDirectCategory: res.isDirectCategory,
-            reason: res.reason,
-            suggestedTag: selectedCategory
-          });
-        }
-      });
-    } else {
-      const candidateRules = rules.filter(
-        (r) => r.category !== 'Khác' && r.category !== 'Chuyển khoản & Thanh toán'
-      );
-      transactions.forEach((t) => {
-        for (const r of candidateRules) {
-          const res = evaluateAiTagMatch(t, r.category, rules);
-          if (res.matched) {
-            map.set(t.id, {
-              isDirectCategory: res.isDirectCategory,
-              reason: res.isDirectCategory ? undefined : res.reason,
-              suggestedTag: r.category
-            });
-            break;
-          }
-        }
-      });
-    }
-    return map;
-  }, [aiTagFilter, selectedCategory, transactions, rules]);
-
   const filteredTransactions = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     return transactions.filter((t) => {
       if (selectedYear !== 'ALL' && t.year !== selectedYear) return false;
       if (selectedMonth !== 'ALL' && t.month !== selectedMonth) return false;
-      if (aiTagFilter) {
-        if (!aiMatchMap.has(t.id)) return false;
-      } else if (selectedCategory === 'TOTAL_INCOME') {
-        if (!INCOME_CATEGORIES.includes(t.category)) return false;
-      } else if (selectedCategory !== 'ALL' && t.category !== selectedCategory) {
+      if (selectedCategory !== 'ALL' && t.category !== selectedCategory) {
         return false;
       }
       if (directionFilter === 'IN' && t.credit <= 0) return false;
@@ -637,42 +577,9 @@ export default function App() {
       }
       return true;
     });
-  }, [transactions, selectedYear, selectedMonth, selectedCategory, aiTagFilter, aiMatchMap, directionFilter, searchQuery]);
+  }, [transactions, selectedYear, selectedMonth, selectedCategory, directionFilter, searchQuery]);
 
-  const aiExtraMatchedIds = useMemo(() => {
-    if (!aiTagFilter || selectedCategory === 'ALL' || selectedCategory === 'TOTAL_INCOME') {
-      return [] as string[];
-    }
-    return filteredTransactions
-      .filter((t) => {
-        const info = aiMatchMap.get(t.id);
-        return info && !info.isDirectCategory;
-      })
-      .map((t) => t.id);
-  }, [aiTagFilter, selectedCategory, filteredTransactions, aiMatchMap]);
-
-  const handleApplyAiTagMatches = () => {
-    if (selectedCategory === 'ALL' || selectedCategory === 'TOTAL_INCOME' || aiExtraMatchedIds.length === 0) {
-      return;
-    }
-    const idSet = new Set(aiExtraMatchedIds);
-    setTransactions((prev) =>
-      prev.map((tx) =>
-        idSet.has(tx.id)
-          ? {
-              ...tx,
-              category: selectedCategory,
-              isUnclear: false,
-              manualOverride: true
-            }
-          : tx
-      )
-    );
-    setStatusMessage(`Đã áp dụng gán #Tag "${selectedCategory}" cho ${aiExtraMatchedIds.length} giao dịch do AI đề xuất.`);
-    setTimeout(() => setStatusMessage(null), 4000);
-  };
-
-  // Compute KPIs including: Tổng thu nhập (lương, phụ cấp, ăn ca, ngoài giờ), Tổng chi tiêu, Số dư đầu năm, Số dư cuối năm
+  // Compute KPIs including: Tổng thu nhập tiền lương, Tổng thu, Tổng chi, Số dư đầu năm, Số dư cuối năm
   const kpiMetrics = useMemo(() => {
     // Sort chronologically for accurate opening & closing balances
     const chrono = [...filteredTransactions].sort((a, b) =>
@@ -680,6 +587,7 @@ export default function App() {
     );
 
     let totalCredit = 0;
+    let creditCount = 0;
     let totalDebit = 0;
     let salaryTotal = 0;
     let salaryCount = 0;
@@ -696,6 +604,7 @@ export default function App() {
 
     chrono.forEach((t) => {
       totalCredit += t.credit;
+      if (t.credit > 0) creditCount++;
       totalDebit += t.debit;
       if (t.category === 'Lương') {
         salaryTotal += t.credit;
@@ -720,7 +629,7 @@ export default function App() {
       }
     });
 
-    // Tổng thu nhập = Lương + Thưởng & Phụ cấp + Ăn ca + Ngoài giờ
+    // Tổng thu nhập tiền lương = Lương + Thưởng & Phụ cấp + Ăn ca + Ngoài giờ
     const totalIncome = salaryTotal + bonusTotal + mealTotal + overtimeTotal;
     const totalIncomeCount = salaryCount + bonusCount + mealCount + overtimeCount;
 
@@ -730,9 +639,7 @@ export default function App() {
     const closingBalance = chrono.length > 0 ? chrono[chrono.length - 1].balance : 0;
     const closingDate = chrono.length > 0 ? chrono[chrono.length - 1].displayDate : '—';
 
-    // Tổng chi tiêu:
-    // Trong sao kê IPCAS, một số giao dịch rút tiền ATM/quầy có thể không nằm trong danh sách lọc hoặc nằm ở dòng ghi nợ trực tiếp.
-    // Khi xem toàn kỳ (selectedCategory === 'ALL'), Tổng chi tiêu thực tế từ tài khoản = max(Tổng ghi nợ trực tiếp, Số dư đầu + Tổng tiền vào - Số dư cuối).
+    // Tổng chi:
     const impliedTotalOutflow = Math.max(
       totalDebit,
       openingBalance + totalCredit - closingBalance
@@ -744,6 +651,7 @@ export default function App() {
 
     return {
       totalCredit,
+      creditCount,
       totalDebit,
       totalIncome,
       totalIncomeCount,
@@ -1096,79 +1004,105 @@ export default function App() {
         )}
 
 
-        {/* PRIMARY 4-COLUMN KPI ROW: Tổng thu nhập, Tổng chi tiêu, Số dư đầu năm, Số dư cuối năm */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* KPI 1: Tổng thu nhập (lương, phụ cấp, ăn ca, ngoài giờ) */}
-          <div
-            onClick={() => {
-              setSelectedCategory(selectedCategory === 'TOTAL_INCOME' ? 'ALL' : 'TOTAL_INCOME');
-              setActiveSection('ledger');
-            }}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between hover:border-[#9B1B30] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2">
+        {/* PRIMARY 5-COLUMN KPI ROW: Tổng thu nhập tiền lương, Tổng thu, Tổng chi, Số dư đầu năm, Số dư cuối năm */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+          {/* KPI 1: Tổng thu nhập tiền lương */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
               <span className="font-semibold text-slate-700 dark:text-slate-200">
-                Tổng thu nhập (lương, phụ cấp, ăn ca, ngoài giờ)
+                Tổng thu nhập tiền lương
               </span>
               <ArrowDownRight className="w-4 h-4 text-[#1E6B38] shrink-0" />
             </div>
-            <div className="text-xl sm:text-2xl font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400">
+            <div className="text-lg sm:text-xl font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400">
               +{formatVND(kpiMetrics.totalIncome)}
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-mono-tabular">{kpiMetrics.totalIncomeCount} khoản thu nhập</span>
+            <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-mono-tabular">{kpiMetrics.totalIncomeCount} khoản</span>
+              <span aria-hidden="true">·</span>
+              <span>Lương, thưởng, ăn ca, NG</span>
+            </div>
+          </div>
+
+          {/* KPI 2: Tổng thu */}
+          <div
+            onClick={() => {
+              setSelectedCategory('ALL');
+              setDirectionFilter(directionFilter === 'IN' ? 'ALL' : 'IN');
+              setActiveSection('ledger');
+            }}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-[#1E6B38] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
+                Tổng thu
+              </span>
+              <ArrowDownRight className="w-4 h-4 text-[#1E6B38] shrink-0" />
+            </div>
+            <div className="text-lg sm:text-xl font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400">
+              +{formatVND(kpiMetrics.totalCredit)}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-mono-tabular">{kpiMetrics.creditCount} giao dịch</span>
               <span aria-hidden="true">·</span>
               <span>Lãi TG: +{formatVND(kpiMetrics.interestTotal)}</span>
             </div>
           </div>
 
-          {/* KPI 2: Tổng chi tiêu */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2">
+          {/* KPI 3: Tổng chi */}
+          <div
+            onClick={() => {
+              setSelectedCategory('ALL');
+              setDirectionFilter(directionFilter === 'OUT' ? 'ALL' : 'OUT');
+              setActiveSection('ledger');
+            }}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-rose-500 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
               <span className="font-semibold text-slate-700 dark:text-slate-200">
-                Tổng chi tiêu (rút tiền, phí, chuyển khoản ra)
+                Tổng chi
               </span>
               <ArrowUpRight className="w-4 h-4 text-rose-600 shrink-0" />
             </div>
-            <div className="text-xl sm:text-2xl font-bold font-mono-tabular text-rose-600 dark:text-rose-400">
+            <div className="text-lg sm:text-xl font-bold font-mono-tabular text-rose-600 dark:text-rose-400">
               -{formatVND(kpiMetrics.totalSpending)}
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
               <span>Phí DV: -{formatVND(kpiMetrics.feeTotal)}</span>
               <span aria-hidden="true">·</span>
               <span>Lãi TC: -{formatVND(kpiMetrics.overdraftInterestTotal)}</span>
             </div>
           </div>
 
-          {/* KPI 3: Số dư đầu năm */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2">
+          {/* KPI 4: Số dư đầu năm */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
               <span className="font-semibold text-slate-700 dark:text-slate-200">
                 Số dư đầu năm
               </span>
               <Wallet className="w-4 h-4 text-slate-400 shrink-0" />
             </div>
-            <div className="text-xl sm:text-2xl font-bold font-mono-tabular text-slate-900 dark:text-white">
+            <div className="text-lg sm:text-xl font-bold font-mono-tabular text-slate-900 dark:text-white">
               {formatVND(kpiMetrics.openingBalance)}
             </div>
             <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-              <span>Số dư trước GD đầu kỳ ({kpiMetrics.openingDate})</span>
+              <span>Trước GD đầu kỳ ({kpiMetrics.openingDate})</span>
             </div>
           </div>
 
-          {/* KPI 4: Số dư cuối năm */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2">
+          {/* KPI 5: Số dư cuối năm */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
               <span className="font-semibold text-slate-700 dark:text-slate-200">
                 Số dư cuối năm
               </span>
               <Wallet className="w-4 h-4 text-[#9B1B30] dark:text-[#f0657b] shrink-0" />
             </div>
-            <div className="text-xl sm:text-2xl font-bold font-mono-tabular text-slate-900 dark:text-white">
+            <div className="text-lg sm:text-xl font-bold font-mono-tabular text-slate-900 dark:text-white">
               {formatVND(kpiMetrics.closingBalance)}
             </div>
             <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-              <span>Số dư sau GD cuối kỳ ({kpiMetrics.closingDate})</span>
+              <span>Sau GD cuối kỳ ({kpiMetrics.closingDate})</span>
             </div>
           </div>
         </section>
@@ -1320,7 +1254,7 @@ export default function App() {
             </div>
           )}
 
-          {/* Search Input + AI Filter + Add Tag above #Tag Filter */}
+          {/* Search Input + Add Tag above #Tag Filter */}
           <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
             <div className="flex flex-col sm:flex-row sm:items-center gap-2">
               <div className="relative flex-1">
@@ -1335,19 +1269,6 @@ export default function App() {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setAiTagFilter((prev) => !prev)}
-                  className={`px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-xl border transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                    aiTagFilter
-                      ? 'bg-[#9B1B30] text-white border-[#9B1B30]'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#9B1B30]'
-                  }`}
-                >
-                  <Sparkles className="w-4 h-4 shrink-0" />
-                  <span>{aiTagFilter ? 'Đang bật Bộ lọc AI' : 'Bộ lọc AI'}</span>
-                </button>
-
                 <button
                   type="button"
                   onClick={handleOpenAddTagModal}
@@ -1374,17 +1295,6 @@ export default function App() {
                 Tất cả ({transactions.length})
               </button>
 
-              <button
-                onClick={() => setSelectedCategory('TOTAL_INCOME')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  selectedCategory === 'TOTAL_INCOME'
-                    ? 'bg-[#1E6B38] text-white'
-                    : 'bg-emerald-50 dark:bg-emerald-950/40 text-[#1E6B38] dark:text-emerald-400 hover:bg-emerald-100'
-                }`}
-              >
-                Tổng thu nhập
-              </button>
-
               {allCategories.map((cat) => (
                 <button
                   key={cat}
@@ -1399,36 +1309,6 @@ export default function App() {
                 </button>
               ))}
             </div>
-
-            {aiTagFilter && (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-xs">
-                <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200">
-                  <Sparkles className="w-4 h-4 text-[#9B1B30] dark:text-[#E5C158] shrink-0" />
-                  <span>
-                    {selectedCategory === 'ALL'
-                      ? `Bộ lọc AI đang nhận diện ${filteredTransactions.length} giao dịch khớp ngữ nghĩa với các #Tag đã cấu hình.`
-                      : selectedCategory === 'TOTAL_INCOME'
-                      ? `Bộ lọc AI đang lọc ${filteredTransactions.length} giao dịch thuộc nhóm Tổng thu nhập.`
-                      : `Bộ lọc AI tìm thấy ${filteredTransactions.length} giao dịch phù hợp với #Tag "${selectedCategory}"${
-                          aiExtraMatchedIds.length > 0
-                            ? ` (gồm ${aiExtraMatchedIds.length} giao dịch gợi ý mới)`
-                            : ''
-                        }.`}
-                  </span>
-                </div>
-                {aiExtraMatchedIds.length > 0 &&
-                  selectedCategory !== 'ALL' &&
-                  selectedCategory !== 'TOTAL_INCOME' && (
-                    <button
-                      type="button"
-                      onClick={handleApplyAiTagMatches}
-                      className="px-3 py-1.5 text-xs font-semibold bg-[#9B1B30] hover:bg-[#7D1526] text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      Gán #{selectedCategory} cho {aiExtraMatchedIds.length} dòng gợi ý
-                    </button>
-                  )}
-              </div>
-            )}
           </div>
         </section>
 
@@ -1444,7 +1324,7 @@ export default function App() {
                     Bảng tổng hợp thu nhập, chi tiêu và số dư theo kỳ
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Tổng thu nhập bao gồm Lương + Thưởng & phụ cấp + Ăn ca + Ngoài giờ. Bấm vào một dòng để xem chi tiết
+                    Tổng thu nhập tiền lương bao gồm Lương + Thưởng & phụ cấp + Ăn ca + Ngoài giờ. Bấm vào một dòng để xem chi tiết
                   </p>
                 </div>
                 <button
@@ -1461,11 +1341,12 @@ export default function App() {
                     <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-xs font-semibold text-slate-500 dark:text-slate-400">
                       <th className="py-3 px-4">Kỳ sao kê</th>
                       <th className="py-3 px-4 text-right">Số dư đầu kỳ</th>
-                      <th className="py-3 px-4 text-right">Tổng thu nhập</th>
+                      <th className="py-3 px-4 text-right">Tổng thu nhập tiền lương</th>
+                      <th className="py-3 px-4 text-right">Tổng thu</th>
                       <th className="py-3 px-4 text-right">Lương</th>
                       <th className="py-3 px-4 text-right">Thưởng & phụ cấp</th>
                       <th className="py-3 px-4 text-right">Ăn ca & ngoài giờ</th>
-                      <th className="py-3 px-4 text-right">Tổng chi tiêu</th>
+                      <th className="py-3 px-4 text-right">Tổng chi</th>
                       <th className="py-3 px-4 text-right">Số dư cuối kỳ</th>
                     </tr>
                   </thead>
@@ -1491,6 +1372,9 @@ export default function App() {
                         </td>
                         <td className="py-3 px-4 text-right font-mono-tabular font-bold text-[#1E6B38] dark:text-emerald-400 whitespace-nowrap">
                           {row.totalIncome > 0 ? `+${formatVND(row.totalIncome)}` : '—'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono-tabular font-semibold text-[#1E6B38] dark:text-emerald-400 whitespace-nowrap">
+                          {row.totalIn > 0 ? `+${formatVND(row.totalIn)}` : '—'}
                         </td>
                         <td className="py-3 px-4 text-right font-mono-tabular text-[#1E6B38] dark:text-emerald-400 whitespace-nowrap">
                           {row.salary > 0 ? `+${formatVND(row.salary)}` : '—'}
@@ -1531,31 +1415,6 @@ export default function App() {
                   </div>
 
                   <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                    {/* Tổng thu nhập summary row */}
-                    <div
-                      onClick={() => {
-                        setSelectedCategory('TOTAL_INCOME');
-                        setActiveSection('ledger');
-                      }}
-                      className="py-3.5 flex items-center justify-between gap-4 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/30 px-2 rounded-lg cursor-pointer transition-colors"
-                    >
-                      <div>
-                        <div className="text-sm font-bold text-[#1E6B38] dark:text-emerald-400">
-                          Tổng thu nhập
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">
-                          <span className="font-mono-tabular">{kpiMetrics.totalIncomeCount} giao dịch</span>
-                          <span aria-hidden="true"> · </span>
-                          <span>Lương + Thưởng + Ăn ca + Ngoài giờ</span>
-                        </div>
-                      </div>
-                      <div className="text-right font-mono-tabular">
-                        <div className="text-sm font-bold text-[#1E6B38] dark:text-emerald-400">
-                          +{formatVND(kpiMetrics.totalIncome)}
-                        </div>
-                      </div>
-                    </div>
-
                     {categoryBreakdown.map((item) => {
                       const isPositive =
                         item.count === 0
@@ -1743,7 +1602,6 @@ export default function App() {
                     setSelectedYear('ALL');
                     setSelectedMonth('ALL');
                     setSelectedCategory('ALL');
-                    setAiTagFilter(false);
                     setDirectionFilter('ALL');
                     setSearchQuery('');
                   }}
@@ -1778,7 +1636,6 @@ export default function App() {
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs sm:text-sm">
                     {filteredTransactions.slice(0, 600).map((tx) => {
-                      const aiInfo = aiMatchMap.get(tx.id);
                       return (
                         <tr
                           key={tx.id}
@@ -1792,12 +1649,6 @@ export default function App() {
                           </td>
                           <td className="py-3 px-4 font-medium text-slate-900 dark:text-white max-w-md">
                             <div>{tx.description}</div>
-                            {aiInfo && !aiInfo.isDirectCategory && aiInfo.reason && (
-                              <div className="mt-1 text-[11px] font-medium text-[#9B1B30] dark:text-[#E5C158] flex items-center gap-1">
-                                <Sparkles className="w-3 h-3 shrink-0" />
-                                <span>{aiInfo.reason}</span>
-                              </div>
-                            )}
                           </td>
                           <td className="py-3 px-4 whitespace-nowrap">
                             <select
@@ -1948,18 +1799,6 @@ export default function App() {
                         <span>Thêm</span>
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedCategory(rule.category);
-                        setAiTagFilter(true);
-                        setActiveSection('ledger');
-                      }}
-                      className="w-full px-3 py-2 text-xs font-semibold text-[#9B1B30] dark:text-[#E5C158] bg-rose-50/70 dark:bg-slate-800 hover:bg-rose-100/70 dark:hover:bg-slate-700 rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                      <span>Lọc AI các giao dịch phù hợp với #{rule.category}</span>
-                    </button>
                   </div>
                 </div>
               ))}
@@ -2138,7 +1977,7 @@ export default function App() {
         </button>
       </nav>
 
-      {/* Modal: Thêm tag mới + AI gợi ý từ khóa */}
+      {/* Modal: Thêm #Tag mới */}
       {addTagModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
@@ -2208,20 +2047,9 @@ export default function App() {
               </div>
 
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Từ khóa nhận diện (ngăn cách bởi dấu phẩy)
-                  </label>
-                  <button
-                    type="button"
-                    disabled={!newTagName.trim()}
-                    onClick={() => handleRunAiKeywordSuggestion()}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-rose-50 dark:bg-slate-800 text-[#9B1B30] dark:text-[#E5C158] border border-rose-200 dark:border-slate-700 hover:bg-rose-100 dark:hover:bg-slate-700 disabled:opacity-40 transition-colors cursor-pointer"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    <span>AI gợi ý từ khóa từ sao kê</span>
-                  </button>
-                </div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Từ khóa nhận diện (ngăn cách bởi dấu phẩy)
+                </label>
                 <textarea
                   rows={3}
                   value={newTagKeywordsInput}
@@ -2229,11 +2057,6 @@ export default function App() {
                   placeholder="Ví dụ: dien luc, evn, tien dien, hoa don dien..."
                   className="w-full px-3.5 py-2.5 text-xs font-mono-tabular rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#9B1B30]"
                 />
-                {newTagAiHintCount !== null && (
-                  <p className="text-[11px] font-medium text-[#1E6B38] dark:text-emerald-400">
-                    AI đã quét dữ liệu sao kê hiện tại và tìm thấy {newTagAiHintCount.toLocaleString('vi-VN')} giao dịch có thể khớp với bộ từ khóa này.
-                  </p>
-                )}
               </div>
 
               <div className="space-y-1.5">
@@ -2262,7 +2085,7 @@ export default function App() {
                   className="px-4 py-2.5 text-xs font-semibold rounded-xl bg-[#9B1B30] hover:bg-[#7D1526] text-white inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Lưu #Tag & lọc AI</span>
+                  <span>Lưu #Tag</span>
                 </button>
               </div>
             </form>

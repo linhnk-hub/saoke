@@ -3,16 +3,26 @@
 
 @layer base {
   :root {
-    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: var(--font-sans);
     --agribank-bordeaux: #9B1B30;
     --agribank-bordeaux-dark: #741222;
     --agribank-gold: #C5A059;
     --agribank-green: #1E6B38;
   }
 
-  body {
+  html,
+  body,
+  button,
+  input,
+  select,
+  textarea,
+  code,
+  pre {
     font-family: var(--font-sans);
+  }
+
+  body {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     background-color: #F8FAFC;
@@ -26,7 +36,7 @@
 }
 
 .font-mono-tabular {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 
