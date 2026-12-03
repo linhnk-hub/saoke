@@ -2206,7 +2206,7 @@ export default function App() {
                   Tùy chọn đăng nhập bằng Face ID trên iOS hoặc Passkey trên PC
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                  Bảo vệ dữ liệu sao kê cá nhân bằng xác thực sinh trắc học có sẵn trên thiết bị (Face ID / Touch ID trên iPhone, iPad, Mac hoặc Windows Hello / Passkey trên máy tính PC). Cấu hình này cũng được nhúng kèm khi bạn tải file HTML offline.
+                  Bảo vệ dữ liệu sao kê cá nhân bằng xác thực sinh trắc học có sẵn trên thiết bị (Face ID / Touch ID trên iPhone, iPad, Mac hoặc Windows Hello / Passkey trên máy tính PC).
                 </p>
               </div>
 

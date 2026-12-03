@@ -28,12 +28,18 @@ export function sanitizeDocId(rawId: string, fallbackPrefix = 'item'): string {
 export async function ensureUserProfile(user: User): Promise<void> {
   const userPath = `users/${user.uid}`;
   const userRef = doc(db, 'users', user.uid);
+  let snap;
   try {
-    const snap = await getDoc(userRef);
-    const safeEmail = (user.email || `${user.uid}@user.local`).slice(0, 256);
-    const safeDisplayName = user.displayName ? user.displayName.slice(0, 128) : undefined;
+    snap = await getDoc(userRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, userPath);
+  }
 
-    if (!snap.exists()) {
+  const safeEmail = (user.email || `${user.uid}@user.local`).slice(0, 256);
+  const safeDisplayName = user.displayName ? user.displayName.slice(0, 128) : undefined;
+
+  if (!snap.exists()) {
+    try {
       await setDoc(userRef, {
         ownerId: user.uid,
         email: safeEmail,
@@ -41,18 +47,22 @@ export async function ensureUserProfile(user: User): Promise<void> {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
-    } else {
-      const existing = snap.data();
-      if (existing.email !== safeEmail || existing.displayName !== safeDisplayName) {
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, userPath);
+    }
+  } else {
+    const existing = snap.data();
+    if (existing.email !== safeEmail || existing.displayName !== safeDisplayName) {
+      try {
         await updateDoc(userRef, {
           email: safeEmail,
           ...(safeDisplayName ? { displayName: safeDisplayName } : {}),
           updatedAt: serverTimestamp()
         });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, userPath);
       }
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, userPath);
   }
 }
 

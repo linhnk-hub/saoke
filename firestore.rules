@@ -129,7 +129,8 @@ service cloud.firestore {
 
     // 4. Collection Rules
     match /users/{userId} {
-      allow get: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+      allow get: if isOwner(userId) && isValidId(userId) &&
+        (resource == null || existing().ownerId == request.auth.uid);
       allow list: if false;
       allow create: if isVerifiedUser() && isOwner(userId) && isValidId(userId) &&
         isValidUserProfile(incoming(), userId) &&
@@ -144,7 +145,8 @@ service cloud.firestore {
       allow delete: if false;
 
       match /ledger/{docId} {
-        allow get: if isOwner(userId) && isValidId(docId) && existing().ownerId == request.auth.uid;
+        allow get: if isOwner(userId) && isValidId(docId) &&
+          (resource == null || existing().ownerId == request.auth.uid);
         allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
         allow create: if isVerifiedUser() && isOwner(userId) && isValidId(docId) &&
           isValidLedgerMeta(incoming(), userId) &&
@@ -165,7 +167,8 @@ service cloud.firestore {
       }
 
       match /transactions/{txId} {
-        allow get: if isOwner(userId) && isValidId(txId) && existing().ownerId == request.auth.uid;
+        allow get: if isOwner(userId) && isValidId(txId) &&
+          (resource == null || existing().ownerId == request.auth.uid);
         allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
         allow create: if isVerifiedUser() && isOwner(userId) && isValidId(txId) &&
           isValidTransaction(incoming(), userId, txId) &&
@@ -194,7 +197,8 @@ service cloud.firestore {
       }
 
       match /rules/{ruleId} {
-        allow get: if isOwner(userId) && isValidId(ruleId) && existing().ownerId == request.auth.uid;
+        allow get: if isOwner(userId) && isValidId(ruleId) &&
+          (resource == null || existing().ownerId == request.auth.uid);
         allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
         allow create: if isVerifiedUser() && isOwner(userId) && isValidId(ruleId) &&
           isValidTagRule(incoming(), userId, ruleId) &&
