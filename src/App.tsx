@@ -1280,32 +1280,44 @@ export default function App() {
       {/* LOCK SCREEN OVERLAY */}
       {isLocked && (
         <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xl flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-7 shadow-2xl space-y-4 text-center">
+          <div className="w-full max-w-[220px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 shadow-2xl space-y-2 text-center">
             {authMessage && (
               <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 text-left">
                 {authMessage}
               </div>
             )}
 
-            <form onSubmit={handleUnlockWithPin} className="space-y-3">
-              <div className="flex items-center gap-2">
-                <input
-                  type="password"
-                  autoComplete="current-password"
-                  value={unlockPinInput}
-                  onChange={(e) => setUnlockPinInput(e.target.value)}
-                  placeholder="Nhập mật khẩu..."
-                  className="flex-1 px-3.5 py-2.5 text-center font-mono-tabular text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:border-[#9B1B30]"
-                />
-                <button
-                  type="submit"
-                  disabled={isAuthBusy}
-                  className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-[#9B1B30] hover:bg-[#7D1526] text-white rounded-xl transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
-                >
-                  {isAuthBusy ? 'Đang kiểm tra...' : 'Mở khóa'}
-                </button>
-              </div>
-            </form>
+            <button
+              type="button"
+              onClick={async () => {
+                setIsAuthBusy(true);
+                setAuthMessage(null);
+                try {
+                  const cred = await signInWithPopup(auth, googleProvider);
+                  if (cred.user) {
+                    if (cred.user.email && cred.user.email.toLowerCase() === 'linhnk2013@gmail.com') {
+                      setIsLocked(false);
+                      setStatusMessage('Đã mở khóa chương trình thành công.');
+                      setTimeout(() => setStatusMessage(null), 4000);
+                    } else {
+                      setAuthMessage(`Tài khoản "${cred.user.email}" không khớp với tài khoản được cấp quyền (linhnk2013@gmail.com).`);
+                      await signOut(auth);
+                    }
+                  }
+                } catch (err) {
+                  const code = (err as { code?: string })?.code || '';
+                  if (code !== 'auth/popup-closed-by-user') {
+                    setAuthMessage(`Không thể đăng nhập Google: ${err instanceof Error ? err.message : 'Vui lòng thử lại.'}`);
+                  }
+                } finally {
+                  setIsAuthBusy(false);
+                }
+              }}
+              disabled={isAuthBusy}
+              className="w-full py-3 px-4 text-sm font-semibold text-white bg-[#9B1B30] hover:bg-[#7D1526] rounded-xl transition-colors shadow-md flex items-center justify-center cursor-pointer disabled:opacity-60"
+            >
+              <span>{isAuthBusy ? 'Đang xác thực...' : 'Đăng nhập'}</span>
+            </button>
           </div>
         </div>
       )}
