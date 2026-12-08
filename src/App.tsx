@@ -101,12 +101,12 @@ export default function App() {
       const saved = localStorage.getItem(STORAGE_KEY_TX);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore storage error
     }
-    return parseAttachedIpcasDataset(DEFAULT_TAG_RULES);
+    return [];
   });
 
   const [metadata, setMetadata] = useState<StatementSummaryMetadata>(() => {
@@ -116,7 +116,11 @@ export default function App() {
     } catch {
       // ignore
     }
-    return DEFAULT_STATEMENT_METADATA;
+    return {
+      currency: 'VND',
+      statementPeriod: 'Chưa có dữ liệu sao kê. Vui lòng bấm "Load file" để nạp file Excel.',
+      lastUpdated: new Date().toLocaleDateString('vi-VN')
+    };
   });
 
   const [hasCustomImport, setHasCustomImport] = useState<boolean>(() => {
