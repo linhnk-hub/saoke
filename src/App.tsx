@@ -1353,8 +1353,10 @@ export default function App() {
 
 
 
-        {/* KPI SECTION: When filtering by #Tag, show ONLY Tổng thu or Tổng chi (no Số dư đầu / Số dư cuối) */}
-        {selectedCategory !== 'ALL' ? (
+        {activeSection !== 'rules' && (
+          <>
+            {/* KPI SECTION: When filtering by #Tag, show ONLY Tổng thu or Tổng chi (no Số dư đầu / Số dư cuối) */}
+            {selectedCategory !== 'ALL' ? (
           <section className="grid grid-cols-1 max-w-md">
             {isSelectedTagInflow ? (
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
@@ -1756,6 +1758,8 @@ export default function App() {
             </div>
           </div>
         </section>
+          </>
+        )}
 
         {/* SECTION 1: OVERVIEW (Tổng quan) */}
         {activeSection === 'overview' && (
