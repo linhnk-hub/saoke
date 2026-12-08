@@ -160,6 +160,9 @@ export default function App() {
   const [sheetSummaries, setSheetSummaries] = useState<SheetImportSummary[]>([]);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [editingRuleNameInput, setEditingRuleNameInput] = useState<string>('');
+  const [editingRuleSettingsId, setEditingRuleSettingsId] = useState<string | null>(null);
+  const [editingRuleDirectionInput, setEditingRuleDirectionInput] = useState<'IN' | 'OUT' | 'BOTH'>('OUT');
+  const [editingRulePriorityInput, setEditingRulePriorityInput] = useState<string>('97');
   const [hiddenCategories, setHiddenCategories] = useState<string[]>([]);
   const [draggedTagIndex, setDraggedTagIndex] = useState<number | null>(null);
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
@@ -949,6 +952,49 @@ export default function App() {
     setTimeout(() => setStatusMessage(null), 4000);
   };
 
+  const handleSaveRuleSettings = (ruleId: string) => {
+    const targetRule = rules.find((r) => r.id === ruleId);
+    if (!targetRule) {
+      setEditingRuleSettingsId(null);
+      return;
+    }
+
+    const parsedPriority = Math.trunc(Number(editingRulePriorityInput));
+    const nextPriority = Number.isFinite(parsedPriority)
+      ? Math.max(0, Math.min(1000, parsedPriority))
+      : targetRule.priority;
+
+    const updatedRules = rules
+      .map((r, idx) => ({
+        rule:
+          r.id === ruleId
+            ? {
+                ...r,
+                direction: editingRuleDirectionInput,
+                priority: nextPriority
+              }
+            : r,
+        idx
+      }))
+      .sort((a, b) => b.rule.priority - a.rule.priority || a.idx - b.idx)
+      .map((item) => item.rule);
+
+    setRules(updatedRules);
+    setEditingRuleSettingsId(null);
+    handleReclassifyAll(updatedRules);
+
+    const dirLabel =
+      editingRuleDirectionInput === 'IN'
+        ? 'Tiền vào (+)'
+        : editingRuleDirectionInput === 'OUT'
+        ? 'Tiền ra (-)'
+        : 'Cả 2 chiều';
+    setStatusMessage(
+      `Đã cập nhật thiết lập #Tag "${targetRule.category}" (${dirLabel} · Ưu tiên ${nextPriority}).`
+    );
+    setTimeout(() => setStatusMessage(null), 4000);
+  };
+
   const availableYears = useMemo(() => {
     const set = new Set<number>();
     transactions.forEach((t) => set.add(t.year));
@@ -998,6 +1044,8 @@ export default function App() {
     let salaryCount = 0;
     let bonusTotal = 0;
     let bonusCount = 0;
+    let allowanceTotal = 0;
+    let allowanceCount = 0;
     let mealTotal = 0;
     let mealCount = 0;
     let overtimeTotal = 0;
@@ -1006,38 +1054,51 @@ export default function App() {
     let feeCount = 0;
     let overdraftInterestTotal = 0;
     let interestTotal = 0;
+    let interestCount = 0;
+    let bondInterestTotal = 0;
+    let bondInterestCount = 0;
 
     chrono.forEach((t) => {
       totalCredit += t.credit;
       if (t.credit > 0) creditCount++;
       totalDebit += t.debit;
       if (t.debit > 0) debitCount++;
-      if (t.category === 'Lương') {
+
+      const normCat = normalizeVietnamese(t.category);
+      if (normCat === 'luong') {
         salaryTotal += t.credit;
         salaryCount++;
-      } else if (t.category === 'Thưởng & Phụ cấp') {
+      } else if (normCat === 'thuong' || normCat === 'thuong phu cap') {
         bonusTotal += t.credit;
         bonusCount++;
-      } else if (t.category === 'Ăn ca') {
+      } else if (normCat === 'phu cap an ca ngoai gio' || normCat === 'phu cap') {
+        allowanceTotal += t.credit;
+        allowanceCount++;
+      } else if (normCat === 'an ca') {
         mealTotal += t.credit;
         mealCount++;
-      } else if (t.category === 'Ngoài giờ') {
+      } else if (normCat === 'ngoai gio') {
         overtimeTotal += t.credit;
         overtimeCount++;
-      } else if (t.category === 'Phí dịch vụ') {
+      } else if (normCat === 'phi dich vu') {
         feeTotal += t.debit;
         feeCount++;
-      } else if (t.category === 'Lãi thấu chi') {
+      } else if (normCat === 'lai thau chi') {
         overdraftInterestTotal += t.debit;
         feeCount++;
-      } else if (t.category === 'Lãi tiền gửi') {
+      } else if (normCat === 'lai tien gui') {
         interestTotal += t.credit;
+        interestCount++;
+      } else if (normCat === 'lai trai phieu' || normCat === 'trai phieu') {
+        bondInterestTotal += t.credit;
+        bondInterestCount++;
       }
     });
 
-    // Tổng thu nhập tiền lương = Lương + Thưởng & Phụ cấp + Ăn ca + Ngoài giờ
-    const totalIncome = salaryTotal + bonusTotal + mealTotal + overtimeTotal;
-    const totalIncomeCount = salaryCount + bonusCount + mealCount + overtimeCount;
+    // Tổng thu nhập tiền lương = Lương + Thưởng + Phụ cấp + Ăn ca + Ngoài giờ
+    const totalIncome = salaryTotal + bonusTotal + allowanceTotal + mealTotal + overtimeTotal;
+    const totalIncomeCount =
+      salaryCount + bonusCount + allowanceCount + mealCount + overtimeCount;
 
     // Số dư đầu & Số dư cuối
     const openingBalance = chrono.length > 0 ? chrono[0].beforeBalance : 0;
@@ -1071,6 +1132,8 @@ export default function App() {
       salaryCount,
       bonusTotal,
       bonusCount,
+      allowanceTotal,
+      allowanceCount,
       mealTotal,
       mealCount,
       overtimeTotal,
@@ -1078,7 +1141,10 @@ export default function App() {
       feeTotal,
       feeCount,
       overdraftInterestTotal,
-      interestTotal
+      interestTotal,
+      interestCount,
+      bondInterestTotal,
+      bondInterestCount
     };
   }, [filteredTransactions, selectedCategory, searchQuery, directionFilter]);
 
@@ -1159,22 +1225,28 @@ export default function App() {
       existing.totalOut += t.debit;
       existing.closingBalance = t.balance;
 
-      if (t.category === 'Lương') {
+      const normCat = normalizeVietnamese(t.category);
+      if (normCat === 'luong') {
         existing.salary += t.credit;
         existing.totalIncome += t.credit;
       }
-      if (t.category === 'Thưởng & Phụ cấp') {
+      if (normCat === 'thuong' || normCat === 'thuong phu cap') {
         existing.bonus += t.credit;
         existing.totalIncome += t.credit;
       }
-      if (t.category === 'Ăn ca' || t.category === 'Ngoài giờ') {
+      if (
+        normCat === 'phu cap an ca ngoai gio' ||
+        normCat === 'phu cap' ||
+        normCat === 'an ca' ||
+        normCat === 'ngoai gio'
+      ) {
         existing.mealAndOt += t.credit;
         existing.totalIncome += t.credit;
       }
-      if (t.category === 'Phí dịch vụ' || t.category === 'Lãi thấu chi') {
+      if (normCat === 'phi dich vu' || normCat === 'lai thau chi') {
         existing.feeAndOverdraft += t.debit;
       }
-      if (t.category === 'Lãi tiền gửi') {
+      if (normCat === 'lai tien gui') {
         existing.interest += t.credit;
       }
 
@@ -1237,20 +1309,8 @@ export default function App() {
       {/* TOP BAR CONTRACT: Strictly 3 zones separated by gap-4 sm:gap-8 */}
       <header className="sticky top-0 z-30 flex items-center justify-between gap-4 sm:gap-8 px-4 sm:px-8 py-3 bg-[#9B1B30] text-white border-b-2 border-[#C5A059] shadow-sm">
         {/* Zone 1: Single text element wordmark */}
-        {/* Zone 1: Wordmark + Mobile 3-line Menu */}
+        {/* Zone 1: Mobile 3-line Menu + Wordmark */}
         <div className="flex items-center gap-2 shrink-0">
-          <a
-            href="#overview"
-            onClick={(e) => {
-              e.preventDefault();
-              setActiveSection('overview');
-              setMobileNavOpen(false);
-            }}
-            className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
-          >
-            SAO KÊ
-          </a>
-
           <div ref={mobileNavRef} className="relative md:hidden">
             <button
               type="button"
@@ -1301,6 +1361,18 @@ export default function App() {
               </div>
             )}
           </div>
+
+          <a
+            href="#overview"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveSection('overview');
+              setMobileNavOpen(false);
+            }}
+            className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
+          >
+            SAO KÊ
+          </a>
         </div>
 
         {/* Zone 2: 3 concise single-line text navigation links */}
@@ -1452,9 +1524,10 @@ export default function App() {
             onClick={() => setDarkMode(!darkMode)}
             aria-label="Chuyển đổi giao diện sáng / tối"
             title="Chuyển đổi giao diện sáng / tối"
-            className="p-2 text-white/90 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl transition-colors min-h-[38px] min-w-[38px] flex items-center justify-center cursor-pointer"
+            className="px-2.5 md:px-3.5 py-2 text-xs sm:text-sm font-semibold text-white/90 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 min-h-[38px] min-w-[38px] cursor-pointer"
           >
-            {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            {darkMode ? <Sun className="w-4 h-4 shrink-0" /> : <Moon className="w-4 h-4 shrink-0" />}
+            <span className="hidden md:inline">Giao diện</span>
           </button>
 
           <button
@@ -1687,81 +1760,147 @@ export default function App() {
               </div>
             </section>
 
-            {/* SECONDARY 4-COLUMN BREAKDOWN ROW: Lương, Thưởng & phụ cấp, Ăn ca & ngoài giờ, Phí dịch vụ */}
-            <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div
-                onClick={() => {
-                  setSelectedCategory(selectedCategory === 'Lương' ? 'ALL' : 'Lương');
+            {/* SECONDARY 6-COLUMN BREAKDOWN ROW: Lương, Thưởng, Phụ cấp ăn ca ngoài giờ, Lãi tiền gửi, Lãi Trái phiếu, Phí dịch vụ & lãi thấu chi */}
+            <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+              {(() => {
+                const handleBreakdownClick = (
+                  normalizedTargets: string[],
+                  fallbackCategory: string
+                ) => {
+                  const found = new Set<string>();
+                  rules.forEach((r) => {
+                    if (normalizedTargets.includes(normalizeVietnamese(r.category))) {
+                      found.add(r.category);
+                    }
+                  });
+                  transactions.forEach((t) => {
+                    if (normalizedTargets.includes(normalizeVietnamese(t.category))) {
+                      found.add(t.category);
+                    }
+                  });
+                  const candidates = Array.from(found);
+                  const targets = candidates.length > 0 ? candidates : [fallbackCategory];
+                  const idx = targets.indexOf(selectedCategory);
+                  if (idx === -1) {
+                    setSelectedCategory(targets[0]);
+                  } else if (idx + 1 < targets.length) {
+                    setSelectedCategory(targets[idx + 1]);
+                  } else {
+                    setSelectedCategory('ALL');
+                  }
                   setActiveSection('ledger');
-                }}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
-              >
-                <div className="text-xs text-slate-500 dark:text-slate-400">
-                  Lương (kỳ 1, kỳ 2, V2)
-                </div>
-                <div className="text-base sm:text-lg font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400 mt-1">
-                  +{formatVND(kpiMetrics.salaryTotal)}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
-                  {kpiMetrics.salaryCount} giao dịch
-                </div>
-              </div>
+                };
 
-              <div
-                onClick={() => {
-                  setSelectedCategory(
-                    selectedCategory === 'Thưởng & Phụ cấp' ? 'ALL' : 'Thưởng & Phụ cấp'
-                  );
-                  setActiveSection('ledger');
-                }}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
-              >
-                <div className="text-xs text-slate-500 dark:text-slate-400">
-                  Thưởng & phụ cấp (BSL, lễ, tết)
-                </div>
-                <div className="text-base sm:text-lg font-bold font-mono-tabular text-[#9A742B] dark:text-[#E5C158] mt-1">
-                  +{formatVND(kpiMetrics.bonusTotal)}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
-                  {kpiMetrics.bonusCount} giao dịch
-                </div>
-              </div>
+                const allowanceMealOtTotal =
+                  kpiMetrics.allowanceTotal + kpiMetrics.mealTotal + kpiMetrics.overtimeTotal;
+                const allowanceMealOtCount =
+                  kpiMetrics.allowanceCount + kpiMetrics.mealCount + kpiMetrics.overtimeCount;
 
-              <div
-                onClick={() => {
-                  setSelectedCategory(selectedCategory === 'Ăn ca' ? 'Ngoài giờ' : 'Ăn ca');
-                  setActiveSection('ledger');
-                }}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
-              >
-                <div className="text-xs text-slate-500 dark:text-slate-400">
-                  Ăn ca & ngoài giờ
-                </div>
-                <div className="text-base sm:text-lg font-bold font-mono-tabular text-[#9A742B] dark:text-[#E5C158] mt-1">
-                  +{formatVND(kpiMetrics.mealTotal + kpiMetrics.overtimeTotal)}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
-                  Ăn ca: +{formatVND(kpiMetrics.mealTotal)} · NG: +{formatVND(kpiMetrics.overtimeTotal)}
-                </div>
-              </div>
+                return (
+                  <>
+                    <div
+                      onClick={() => handleBreakdownClick(['luong'], 'Lương')}
+                      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
+                    >
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        Lương
+                      </div>
+                      <div className="text-base sm:text-lg font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400 mt-1">
+                        +{formatVND(kpiMetrics.salaryTotal)}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
+                        {kpiMetrics.salaryCount} giao dịch
+                      </div>
+                    </div>
 
-              <div
-                onClick={() => {
-                  setSelectedCategory(selectedCategory === 'Phí dịch vụ' ? 'ALL' : 'Phí dịch vụ');
-                  setActiveSection('ledger');
-                }}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
-              >
-                <div className="text-xs text-slate-500 dark:text-slate-400">
-                  Phí dịch vụ & lãi thấu chi
-                </div>
-                <div className="text-base sm:text-lg font-bold font-mono-tabular text-rose-600 dark:text-rose-400 mt-1">
-                  -{formatVND(kpiMetrics.feeTotal + kpiMetrics.overdraftInterestTotal)}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
-                  {kpiMetrics.feeCount} giao dịch
-                </div>
-              </div>
+                    <div
+                      onClick={() =>
+                        handleBreakdownClick(['thuong', 'thuong phu cap'], 'Thưởng')
+                      }
+                      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
+                    >
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        Thưởng
+                      </div>
+                      <div className="text-base sm:text-lg font-bold font-mono-tabular text-[#9A742B] dark:text-[#E5C158] mt-1">
+                        +{formatVND(kpiMetrics.bonusTotal)}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
+                        {kpiMetrics.bonusCount} giao dịch
+                      </div>
+                    </div>
+
+                    <div
+                      onClick={() =>
+                        handleBreakdownClick(
+                          ['phu cap an ca ngoai gio', 'phu cap', 'an ca', 'ngoai gio'],
+                          'Phụ cấp, ăn ca, ngoài giờ'
+                        )
+                      }
+                      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
+                    >
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        Phụ cấp, ăn ca, ngoài giờ
+                      </div>
+                      <div className="text-base sm:text-lg font-bold font-mono-tabular text-[#9A742B] dark:text-[#E5C158] mt-1">
+                        +{formatVND(allowanceMealOtTotal)}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
+                        {allowanceMealOtCount} giao dịch
+                      </div>
+                    </div>
+
+                    <div
+                      onClick={() => handleBreakdownClick(['lai tien gui'], 'Lãi tiền gửi')}
+                      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
+                    >
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        Lãi tiền gửi
+                      </div>
+                      <div className="text-base sm:text-lg font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400 mt-1">
+                        +{formatVND(kpiMetrics.interestTotal)}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
+                        {kpiMetrics.interestCount} giao dịch
+                      </div>
+                    </div>
+
+                    <div
+                      onClick={() =>
+                        handleBreakdownClick(['lai trai phieu', 'trai phieu'], 'Lãi Trái phiếu')
+                      }
+                      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
+                    >
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        Lãi Trái phiếu
+                      </div>
+                      <div className="text-base sm:text-lg font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400 mt-1">
+                        +{formatVND(kpiMetrics.bondInterestTotal)}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
+                        {kpiMetrics.bondInterestCount} giao dịch
+                      </div>
+                    </div>
+
+                    <div
+                      onClick={() =>
+                        handleBreakdownClick(['phi dich vu', 'lai thau chi'], 'Phí dịch vụ')
+                      }
+                      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-[#9B1B30] transition-colors cursor-pointer"
+                    >
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        Phí dịch vụ &amp; lãi thấu chi
+                      </div>
+                      <div className="text-base sm:text-lg font-bold font-mono-tabular text-rose-600 dark:text-rose-400 mt-1">
+                        -{formatVND(kpiMetrics.feeTotal + kpiMetrics.overdraftInterestTotal)}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
+                        {kpiMetrics.feeCount} giao dịch
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
             </section>
           </>
         )}
@@ -2039,7 +2178,7 @@ export default function App() {
                     Bảng tổng hợp thu nhập, chi tiêu và số dư theo kỳ
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Tổng thu nhập tiền lương bao gồm Lương + Thưởng & phụ cấp + Ăn ca + Ngoài giờ. Bấm vào một dòng để xem chi tiết
+                    Tổng thu nhập tiền lương bao gồm Lương + Thưởng + Phụ cấp, ăn ca, ngoài giờ. Bấm vào một dòng để xem chi tiết
                   </p>
                 </div>
                 <button
@@ -2059,8 +2198,8 @@ export default function App() {
                       <th className="py-3 px-4 text-right">Tổng thu nhập tiền lương</th>
                       <th className="py-3 px-4 text-right">Tổng thu</th>
                       <th className="py-3 px-4 text-right">Lương</th>
-                      <th className="py-3 px-4 text-right">Thưởng & phụ cấp</th>
-                      <th className="py-3 px-4 text-right">Ăn ca & ngoài giờ</th>
+                      <th className="py-3 px-4 text-right">Thưởng</th>
+                      <th className="py-3 px-4 text-right">Phụ cấp, ăn ca, ngoài giờ</th>
                       <th className="py-3 px-4 text-right">Tổng chi</th>
                       <th className="py-3 px-4 text-right">Số dư cuối kỳ</th>
                     </tr>
@@ -2538,6 +2677,23 @@ export default function App() {
                         </span>
                         <button
                           type="button"
+                          onClick={() => {
+                            if (editingRuleSettingsId === rule.id) {
+                              setEditingRuleSettingsId(null);
+                            } else {
+                              setEditingRuleSettingsId(rule.id);
+                              setEditingRuleDirectionInput(rule.direction);
+                              setEditingRulePriorityInput(String(rule.priority));
+                            }
+                          }}
+                          title="Sửa thiết lập tiền vào, tiền ra, mức độ ưu tiên"
+                          className="px-2 py-1 text-[11px] font-semibold rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <SlidersHorizontal className="w-3 h-3" />
+                          <span>Sửa</span>
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleDeleteCustomTag(rule.id)}
                           title="Xóa tag này"
                           className="p-1 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
@@ -2549,6 +2705,74 @@ export default function App() {
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                       {rule.description}
                     </p>
+
+                    {editingRuleSettingsId === rule.id && (
+                      <div className="mt-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-3">
+                        <div className="space-y-1.5">
+                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                            Chiều dòng tiền áp dụng
+                          </label>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {[
+                              { value: 'IN' as const, label: 'Tiền vào (+)' },
+                              { value: 'OUT' as const, label: 'Tiền ra (-)' },
+                              { value: 'BOTH' as const, label: 'Cả 2 chiều' }
+                            ].map((opt) => (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                onClick={() => setEditingRuleDirectionInput(opt.value)}
+                                className={`px-2 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                                  editingRuleDirectionInput === opt.value
+                                    ? 'bg-[#9B1B30] border-[#9B1B30] text-white'
+                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-end justify-between gap-2">
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                              Mức độ ưu tiên (0 – 1000)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={1000}
+                              step={1}
+                              value={editingRulePriorityInput}
+                              onChange={(e) => setEditingRulePriorityInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSaveRuleSettings(rule.id);
+                                if (e.key === 'Escape') setEditingRuleSettingsId(null);
+                              }}
+                              className="w-32 px-2.5 py-1.5 text-xs font-mono-tabular rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-[#9B1B30]"
+                            />
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingRuleSettingsId(null)}
+                              className="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                            >
+                              Hủy
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveRuleSettings(rule.id)}
+                              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#1E6B38] text-white hover:opacity-90 cursor-pointer"
+                            >
+                              Lưu thiết lập
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     <div className="mt-4 flex flex-wrap gap-1.5">
                       {rule.keywords.map((kw) => (

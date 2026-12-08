@@ -80,6 +80,18 @@ const AI_SEMANTIC_CONCEPTS: Array<{
     synonyms: ['ngoai gio', 'tang ca', 'lam them gio', 'overtime', 'truc le']
   },
   {
+    triggers: ['lai tien gui', 'tien lai', 'lai tk', 'lai thang'],
+    synonyms: ['lai tien gui', 'tra lai', 'nhap lai', 'lai nhap von', 'lai tai khoan', 'lai so du', 'interest']
+  },
+  {
+    triggers: ['lai trai phieu', 'trai phieu', 'bond'],
+    synonyms: ['trai phieu', 'lai trai phieu', 'lai tp', 'coupon', 'tra lai tp', 'thanh toan lai tp', 'thanh toan lai trai phieu', 'bond']
+  },
+  {
+    triggers: ['lai thau chi', 'thau chi'],
+    synonyms: ['thau chi', 'lai thau chi', 'overdraft', 'thu lai vay', 'thu lai tc', 'lai no qua han']
+  },
+  {
     triggers: ['phi dich vu', 'phi ngan hang', 'sms'],
     synonyms: ['fee', 'sms', 'annual fee', 'phi ql', 'phi duy tri', 'emobile', 'e-mobile', 'vat phi', 'service charge']
   },
