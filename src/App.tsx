@@ -351,7 +351,7 @@ export default function App() {
   const [securityConfig, setSecurityConfig] = useState<SecurityAuthConfig>(() =>
     loadSecurityConfig()
   );
-  const [isLocked, setIsLocked] = useState<boolean>(true);
+  const [isLocked, setIsLocked] = useState<boolean>(false);
   const [unlockPinInput, setUnlockPinInput] = useState<string>('');
   const [failedPinAttempts, setFailedPinAttempts] = useState<number>(0);
   const [pinLockoutUntil, setPinLockoutUntil] = useState<number>(0);
@@ -372,7 +372,7 @@ export default function App() {
   useEffect(() => {
     if (isLocked) return;
 
-    const IDLE_LOCK_TIMEOUT_MS = 60_000;
+    const IDLE_LOCK_TIMEOUT_MS = 300_000;
     let timeoutId: number | null = null;
     let lastActivityAt = Date.now();
 
