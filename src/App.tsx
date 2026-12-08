@@ -86,7 +86,10 @@ export default function App() {
   const [rules, setRules] = useState<TagRule[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_RULES);
-      if (saved) return mergeDefaultTagRules(JSON.parse(saved));
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
     } catch {
       // ignore storage error
     }
@@ -214,7 +217,7 @@ export default function App() {
           snapshot.transactions.length > 0 &&
           (snapshot.hasCustomImport || !localState.hasCustomImport)
         ) {
-          if (snapshot.rules.length > 0) setRules(snapshot.rules);
+          setRules(snapshot.rules);
           setTransactions(snapshot.transactions);
           if (snapshot.metadata) setMetadata(snapshot.metadata);
           setHasCustomImport(snapshot.hasCustomImport);
@@ -249,9 +252,7 @@ export default function App() {
         }
       }
 
-      if (snapshot.rules.length > 0) {
-        setRules(snapshot.rules);
-      }
+      setRules(snapshot.rules);
       if (snapshot.transactions.length > 0) {
         setTransactions(snapshot.transactions);
       }
