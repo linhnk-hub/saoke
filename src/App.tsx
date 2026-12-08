@@ -13,6 +13,7 @@ import {
   LogOut,
   Moon,
   Plus,
+  Power,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -1143,62 +1144,8 @@ export default function App() {
           </a>
         </nav>
 
-        {/* Zone 3: Cloud Sync + Load file dropdown + Theme toggle */}
+        {/* Zone 3: Load file dropdown + Theme toggle + Thoát */}
         <div className="flex items-center gap-2 shrink-0">
-          {!cloudUser ? (
-            <button
-              type="button"
-              onClick={handleCloudSignIn}
-              disabled={isCloudSyncing}
-              title="Đăng nhập Google để lưu và đồng bộ dữ liệu Excel đa thiết bị"
-              className="px-3 py-2 text-xs sm:text-sm font-semibold text-white bg-white/15 hover:bg-white/25 rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[38px] cursor-pointer"
-            >
-              <Cloud className="w-4 h-4 shrink-0" />
-              <span className="hidden sm:inline">Đồng bộ</span>
-            </button>
-          ) : (
-            <div ref={syncMenuRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setSyncMenuOpen((prev) => !prev)}
-                className="px-3 py-2 text-xs sm:text-sm font-semibold text-white bg-white/15 hover:bg-white/25 rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[38px] cursor-pointer max-w-[160px]"
-              >
-                <Cloud className="w-4 h-4 shrink-0" />
-                <span className="truncate">
-                  {isCloudSyncing
-                    ? 'Đang đồng bộ...'
-                    : cloudUser.email?.split('@')[0] || 'Đã đồng bộ'}
-                </span>
-              </button>
-              {syncMenuOpen && (
-                <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 z-50 text-slate-800 dark:text-slate-100">
-                  <div className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800">
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Tài khoản đồng bộ đa thiết bị
-                    </div>
-                    <div className="text-xs font-semibold truncate">{cloudUser.email}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handlePushLocalToCloudNow}
-                    className="w-full px-3.5 py-2.5 text-left text-xs sm:text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-2 cursor-pointer"
-                  >
-                    <RefreshCw className="w-4 h-4 text-[#9B1B30] dark:text-[#f0657b] shrink-0" />
-                    <span>Đồng bộ dữ liệu lên mây</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCloudSignOut}
-                    className="w-full px-3.5 py-2.5 text-left text-xs sm:text-sm text-rose-600 dark:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-2 cursor-pointer"
-                  >
-                    <LogOut className="w-4 h-4 shrink-0" />
-                    <span>Đăng xuất đồng bộ</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
           <div ref={loadMenuRef} className="relative">
             <button
               type="button"
@@ -1274,13 +1221,26 @@ export default function App() {
           >
             {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
+
+          <button
+            type="button"
+            onClick={async () => {
+              await handleCloudSignOut();
+              setIsLocked(true);
+            }}
+            title="Thoát và khóa chương trình"
+            className="px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-white/15 hover:bg-white/25 rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[38px] cursor-pointer"
+          >
+            <LogOut className="w-4 h-4 shrink-0" />
+            <span>Thoát</span>
+          </button>
         </div>
       </header>
 
       {/* LOCK SCREEN OVERLAY */}
       {isLocked && (
         <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xl flex items-center justify-center p-4">
-          <div className="w-full max-w-[220px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 shadow-2xl space-y-2 text-center">
+          <div className="w-full max-w-[110px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-1.5 shadow-2xl space-y-1 text-center">
             {authMessage && (
               <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 text-left">
                 {authMessage}
@@ -1316,7 +1276,11 @@ export default function App() {
               disabled={isAuthBusy}
               className="w-full py-3 px-4 text-sm font-semibold text-white bg-[#9B1B30] hover:bg-[#7D1526] rounded-xl transition-colors shadow-md flex items-center justify-center cursor-pointer disabled:opacity-60"
             >
-              <span>{isAuthBusy ? 'Đang xác thực...' : 'Đăng nhập'}</span>
+              {isAuthBusy ? (
+                <span className="text-xs">...</span>
+              ) : (
+                <Power className="w-5 h-5 mx-auto shrink-0" />
+              )}
             </button>
           </div>
         </div>
@@ -1341,24 +1305,7 @@ export default function App() {
         )}
 
 
-        {!cloudUser && (
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
-              <Cloud className="w-4 h-4 text-[#9B1B30] dark:text-[#f0657b] shrink-0" />
-              <span>
-                Đăng nhập Google để lưu và đồng bộ dữ liệu Excel đã nhập khi chuyển sang truy cập trên thiết bị khác.
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleCloudSignIn}
-              disabled={isCloudSyncing}
-              className="px-4 py-2 text-xs font-semibold bg-[#9B1B30] hover:bg-[#7D1526] text-white rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
-            >
-              {isCloudSyncing ? 'Đang kết nối...' : 'Đăng nhập Google'}
-            </button>
-          </div>
-        )}
+
 
         {/* KPI SECTION: When filtering by #Tag, show ONLY Tổng thu or Tổng chi (no Số dư đầu / Số dư cuối) */}
         {selectedCategory !== 'ALL' ? (
