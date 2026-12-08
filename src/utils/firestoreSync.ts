@@ -578,6 +578,7 @@ export function subscribeCloudLedger(
           isCustom: Boolean(data.isCustom)
         };
       });
+      loadedRules.sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id));
       rules = loadedRules.length > 0 ? mergeDefaultTagRules(loadedRules) : [];
       emitIfReady();
     },

@@ -199,6 +199,7 @@ export default function App() {
     hasCustomImport
   };
   const initialCloudHandledRef = useRef<string | null>(null);
+  const pendingRulesWriteCountRef = useRef<number>(0);
 
   useEffect(() => {
     if (!loadMenuOpen && !mobileNavOpen) return;
@@ -278,7 +279,10 @@ export default function App() {
         if (isFirstSyncForUid) {
           initialCloudHandledRef.current = cloudUser.uid;
           if (snapshot.metaExists) {
-            if (snapshot.rules.length > 0 || localState.rules.length === 0) {
+            if (
+              pendingRulesWriteCountRef.current === 0 &&
+              (snapshot.rules.length > 0 || localState.rules.length === 0)
+            ) {
               setRules(snapshot.rules);
             }
             if (snapshot.transactions.length > 0) {
@@ -337,7 +341,9 @@ export default function App() {
           }
         }
 
-        setRules(snapshot.rules);
+        if (pendingRulesWriteCountRef.current === 0) {
+          setRules(snapshot.rules);
+        }
         if (snapshot.transactions.length > 0 || !snapshot.hasCustomImport) {
           setTransactions(snapshot.transactions);
         }
@@ -594,9 +600,13 @@ export default function App() {
     const activeUser = cloudUser || auth.currentUser;
     if (activeUser) {
       setIsCloudSyncing(true);
+      pendingRulesWriteCountRef.current += 1;
       syncFullLedgerToCloud(activeUser, nextTxs, updatedRules, metadata, hasCustomImport)
         .catch((err) => console.error('Cloud reclassify sync failed:', err))
-        .finally(() => setIsCloudSyncing(false));
+        .finally(() => {
+          pendingRulesWriteCountRef.current = Math.max(0, pendingRulesWriteCountRef.current - 1);
+          setIsCloudSyncing(false);
+        });
     }
     setStatusMessage('Đã cập nhật và tự động gán lại #Tag cho toàn bộ giao dịch sao kê.');
     setTimeout(() => setStatusMessage(null), 4000);
@@ -794,16 +804,22 @@ export default function App() {
     const reorderedRules = [
       ...(newVisibleOrder.map((c) => oldRulesMap.get(c)).filter(Boolean) as TagRule[]),
       ...restRules
-    ];
+    ].map((rule, idx) => ({
+      ...rule,
+      priority: Math.max(0, 999 - idx)
+    }));
     setRules(reorderedRules);
     setDraggedTagIndex(null);
     setDropTargetIndex(null);
 
     const activeUser = cloudUser || auth.currentUser;
     if (activeUser) {
-      syncRulesToCloud(activeUser, reorderedRules).catch((err) =>
-        console.error('Cloud rules reorder failed:', err)
-      );
+      pendingRulesWriteCountRef.current += 1;
+      syncRulesToCloud(activeUser, reorderedRules)
+        .catch((err) => console.error('Cloud rules reorder failed:', err))
+        .finally(() => {
+          pendingRulesWriteCountRef.current = Math.max(0, pendingRulesWriteCountRef.current - 1);
+        });
     }
   };
 
@@ -856,7 +872,10 @@ export default function App() {
           `Nhận diện các giao dịch thuộc nhóm "${cleanedName}"`,
         isCustom: true
       };
-      updatedRules = [newRule, ...rules];
+      updatedRules = [newRule, ...rules].map((rule, idx) => ({
+        ...rule,
+        priority: Math.max(0, 999 - idx)
+      }));
     }
 
     setRules(updatedRules);
@@ -917,8 +936,12 @@ export default function App() {
 
     const activeUser = cloudUser || auth.currentUser;
     if (activeUser) {
+      pendingRulesWriteCountRef.current += 1;
       syncFullLedgerToCloud(activeUser, nextTxs, updatedRules, metadata, hasCustomImport)
-        .catch((err) => console.error('Cloud ledger sync failed:', err));
+        .catch((err) => console.error('Cloud ledger sync failed:', err))
+        .finally(() => {
+          pendingRulesWriteCountRef.current = Math.max(0, pendingRulesWriteCountRef.current - 1);
+        });
     }
 
     setEditingRuleId(null);
