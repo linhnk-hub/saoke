@@ -38,7 +38,9 @@ import {
   DEFAULT_STATEMENT_METADATA,
   DEFAULT_TAG_RULES,
   evaluateTransactionClassification,
-  normalizeVietnamese
+  getEffectiveBeforeBalance,
+  normalizeVietnamese,
+  sortTransactionsChronologically
 } from './utils/ipcasClassifier';
 import { parseIpcasExcelFiles } from './utils/excelParser';
 import {
@@ -325,11 +327,22 @@ export default function App() {
           }
 
           if (!snapshot.metaExists) {
+            const effectiveRules =
+              snapshot.rules.length > 0 && localState.rules.length === 0
+                ? snapshot.rules
+                : localState.rules;
+            if (
+              pendingRulesWriteCountRef.current === 0 &&
+              snapshot.rules.length > 0 &&
+              localState.rules.length === 0
+            ) {
+              setRules(snapshot.rules);
+            }
             setIsCloudSyncing(true);
             syncFullLedgerToCloud(
               cloudUser,
               localState.transactions,
-              localState.rules,
+              effectiveRules,
               localState.metadata,
               localState.hasCustomImport,
               { replaceTransactions: true }
@@ -604,7 +617,11 @@ export default function App() {
     if (activeUser) {
       setIsCloudSyncing(true);
       pendingRulesWriteCountRef.current += 1;
-      syncFullLedgerToCloud(activeUser, nextTxs, updatedRules, metadata, hasCustomImport)
+      const syncPromise =
+        nextTxs.length === 0
+          ? syncRulesToCloud(activeUser, updatedRules)
+          : syncFullLedgerToCloud(activeUser, nextTxs, updatedRules, metadata, hasCustomImport);
+      syncPromise
         .catch((err) => console.error('Cloud reclassify sync failed:', err))
         .finally(() => {
           pendingRulesWriteCountRef.current = Math.max(0, pendingRulesWriteCountRef.current - 1);
@@ -764,9 +781,9 @@ export default function App() {
     const seen = new Set<string>();
     rules.forEach((r) => {
       const cat = (r.category || '').trim();
-      const norm = normalizeVietnamese(cat);
-      if (norm && cat !== 'Chưa phân loại' && !seen.has(norm)) {
-        seen.add(norm);
+      const key = cat.toLocaleLowerCase('vi-VN');
+      if (cat && key !== 'chưa phân loại' && !seen.has(key)) {
+        seen.add(key);
         list.push(cat);
       }
     });
@@ -839,8 +856,9 @@ export default function App() {
     const cleanedName = newTagName.trim();
     if (!cleanedName) return;
 
+    const cleanedKey = cleanedName.toLocaleLowerCase('vi-VN');
     const existing = rules.find(
-      (r) => normalizeVietnamese(r.category) === normalizeVietnamese(cleanedName)
+      (r) => (r.category || '').trim().toLocaleLowerCase('vi-VN') === cleanedKey
     );
     const parsedKeywords = newTagKeywordsInput
       .split(/[,;\n]/)
@@ -881,9 +899,13 @@ export default function App() {
       }));
     }
 
+    const targetCategory = existing ? existing.category : cleanedName;
+    setHiddenCategories((prev) =>
+      prev.filter((c) => c.trim().toLocaleLowerCase('vi-VN') !== cleanedKey)
+    );
     setRules(updatedRules);
     handleReclassifyAll(updatedRules);
-    setSelectedCategory(existing ? existing.category : cleanedName);
+    setSelectedCategory(targetCategory);
     setAddTagModalOpen(false);
     setStatusMessage(`Đã thêm #Tag "${cleanedName}".`);
     setTimeout(() => setStatusMessage(null), 4500);
@@ -933,6 +955,13 @@ export default function App() {
     });
     setTransactions(nextTxs);
 
+    setHiddenCategories((prev) =>
+      prev.filter(
+        (c) =>
+          c.trim().toLocaleLowerCase('vi-VN') !== newName.toLocaleLowerCase('vi-VN') &&
+          c !== oldCat
+      )
+    );
     if (selectedCategory === oldCat) {
       setSelectedCategory(newName);
     }
@@ -1011,9 +1040,14 @@ export default function App() {
     return Array.from(set).sort((a, b) => a - b);
   }, [transactions, selectedYear]);
 
+  const chronologicalTransactions = useMemo(
+    () => sortTransactionsChronologically(transactions),
+    [transactions]
+  );
+
   const filteredTransactions = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    return transactions.filter((t) => {
+    return chronologicalTransactions.filter((t) => {
       if (selectedYear !== 'ALL' && t.year !== selectedYear) return false;
       if (selectedMonth !== 'ALL' && t.month !== selectedMonth) return false;
       if (selectedCategory !== 'ALL' && t.category !== selectedCategory) {
@@ -1027,14 +1061,12 @@ export default function App() {
       }
       return true;
     });
-  }, [transactions, selectedYear, selectedMonth, selectedCategory, directionFilter, searchQuery]);
+  }, [chronologicalTransactions, selectedYear, selectedMonth, selectedCategory, directionFilter, searchQuery]);
 
   // Compute KPIs including: Tổng thu nhập tiền lương, Tổng thu, Tổng chi, Số dư đầu, Số dư cuối
   const kpiMetrics = useMemo(() => {
-    // Sort chronologically for accurate opening & closing balances
-    const chrono = [...filteredTransactions].sort((a, b) =>
-      a.date > b.date ? 1 : a.date < b.date ? -1 : 0
-    );
+    // filteredTransactions is already derived from balance-chain sorted chronologicalTransactions
+    const chrono = filteredTransactions;
 
     let totalCredit = 0;
     let creditCount = 0;
@@ -1101,7 +1133,7 @@ export default function App() {
       salaryCount + bonusCount + allowanceCount + mealCount + overtimeCount;
 
     // Số dư đầu & Số dư cuối
-    const openingBalance = chrono.length > 0 ? chrono[0].beforeBalance : 0;
+    const openingBalance = chrono.length > 0 ? getEffectiveBeforeBalance(chrono[0]) : 0;
     const openingDate = chrono.length > 0 ? chrono[0].displayDate : '—';
     const closingBalance = chrono.length > 0 ? chrono[chrono.length - 1].balance : 0;
     const closingDate = chrono.length > 0 ? chrono[chrono.length - 1].displayDate : '—';
@@ -1165,9 +1197,7 @@ export default function App() {
 
   const periodBreakdown = useMemo(() => {
     const isSingleYear = availableYears.length === 1 || selectedYear !== 'ALL';
-    const chronoAll = [...transactions].sort((a, b) =>
-      a.date > b.date ? 1 : a.date < b.date ? -1 : 0
-    );
+    const chronoAll = chronologicalTransactions;
 
     const map = new Map<
       string,
@@ -1207,7 +1237,7 @@ export default function App() {
         year: t.year,
         month: isSingleYear ? t.month : undefined,
         txCount: 0,
-        openingBalance: t.beforeBalance,
+        openingBalance: getEffectiveBeforeBalance(t),
         closingBalance: t.balance,
         totalIncome: 0,
         salary: 0,
@@ -1259,7 +1289,7 @@ export default function App() {
     });
 
     return Array.from(map.values()).sort((a, b) => a.sortOrder - b.sortOrder);
-  }, [transactions, availableYears, selectedYear]);
+  }, [chronologicalTransactions, availableYears, selectedYear]);
 
   const categoryBreakdown = useMemo(() => {
     const map = new Map<
@@ -1284,9 +1314,12 @@ export default function App() {
       map.set(t.category, item);
     });
 
-    const customCategories = new Set(rules.filter((r) => r.isCustom).map((r) => r.category));
+    const configuredCategories = new Set(rules.map((r) => (r.category || '').trim()));
     return Array.from(map.values()).filter(
-      (x) => x.count > 0 || PINNED_OVERVIEW_TAGS.has(x.category) || customCategories.has(x.category)
+      (x) =>
+        x.count > 0 ||
+        PINNED_OVERVIEW_TAGS.has(x.category) ||
+        configuredCategories.has(x.category)
     );
   }, [filteredTransactions, allCategories, rules]);
 
@@ -2131,6 +2164,16 @@ export default function App() {
                   </div>
                 );
               })}
+
+              {hiddenCategories.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setHiddenCategories([])}
+                  className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  + Hiện lại {hiddenCategories.length} tag đã ẩn
+                </button>
+              )}
             </div>
           </div>
         </section>
@@ -2252,150 +2295,79 @@ export default function App() {
               </div>
             </section>
 
-            {/* Two-Column Split: #Tag Breakdown & Transactions Preview */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                      Thống kê theo nhóm #Tag
-                    </h3>
-                    <button
-                      onClick={() => setActiveSection('rules')}
-                      className="text-xs font-semibold text-[#9B1B30] dark:text-[#f0657b] hover:underline cursor-pointer"
-                    >
-                      Chỉnh sửa #Tag →
-                    </button>
-                  </div>
-
-                  <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                    {categoryBreakdown.map((item) => {
-                      const isPositive =
-                        item.count === 0
-                          ? !PINNED_OVERVIEW_TAGS.has(item.category)
-                          : item.credit >= item.debit;
-                      const primaryValue = isPositive ? item.credit : item.debit;
-                      return (
-                        <div
-                          key={item.category}
-                          onClick={() => {
-                            setSelectedCategory(item.category);
-                            setActiveSection('ledger');
-                          }}
-                          className="py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 px-2 rounded-lg cursor-pointer transition-colors"
-                        >
-                          <div>
-                            <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                              {item.category}
-                            </div>
-                            <div className="text-xs text-slate-500 dark:text-slate-400">
-                              <span className="font-mono-tabular">{item.count} giao dịch</span>
-                              <span aria-hidden="true"> · </span>
-                              <span>Bấm để lọc</span>
-                            </div>
-                          </div>
-                          <div className="text-right font-mono-tabular">
-                            <div
-                              className={`text-sm font-bold ${
-                                item.count === 0
-                                  ? 'text-slate-400 dark:text-slate-500'
-                                  : isPositive
-                                  ? 'text-[#1E6B38] dark:text-emerald-400'
-                                  : 'text-rose-600 dark:text-rose-400'
-                              }`}
-                            >
-                              {item.count === 0
-                                ? formatVND(0)
-                                : `${isPositive ? '+' : '-'}${formatVND(primaryValue)}`}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
-                  <span>Phân tích trực tiếp từ trường rem, trcd, trcdnm</span>
+            {/* #Tag Breakdown */}
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                    Thống kê theo nhóm #Tag
+                  </h3>
                   <button
-                    onClick={() => handleReclassifyAll()}
-                    className="font-semibold text-slate-800 dark:text-slate-200 hover:underline flex items-center gap-1 cursor-pointer"
+                    onClick={() => setActiveSection('rules')}
+                    className="text-xs font-semibold text-[#9B1B30] dark:text-[#f0657b] hover:underline cursor-pointer"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Quét lại #Tag</span>
+                    Chỉnh sửa #Tag →
                   </button>
                 </div>
-              </div>
 
-              <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <div>
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                        Danh sách giao dịch đã phân tích ({filteredTransactions.length})
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Dữ liệu thực tế từ file sao kê của bạn
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => setActiveSection('ledger')}
-                      className="text-xs font-semibold text-[#9B1B30] dark:text-[#f0657b] hover:underline cursor-pointer"
-                    >
-                      Mở bảng chi tiết →
-                    </button>
-                  </div>
-
-                  <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-[520px] overflow-y-auto pr-1">
-                    {filteredTransactions.map((tx) => {
-                      const isCredit = tx.credit > 0;
-                      return (
-                        <div
-                          key={tx.id}
-                          className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                        >
-                          <div className="space-y-1 pr-2">
-                            <div className="text-sm font-semibold text-slate-900 dark:text-white leading-snug">
-                              {tx.description}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                              <span className="font-mono-tabular">{tx.displayDate}</span>
-                              {tx.trTime && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="font-mono-tabular">{tx.trTime}</span>
-                                </>
-                              )}
-                              <span aria-hidden="true">·</span>
-                              <span className="font-semibold text-[#9B1B30] dark:text-[#f0657b]">
-                                {tx.category}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-mono-tabular">{tx.trcd}</span>
-                            </div>
+                <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {categoryBreakdown.map((item) => {
+                    const isPositive =
+                      item.count === 0
+                        ? !PINNED_OVERVIEW_TAGS.has(item.category)
+                        : item.credit >= item.debit;
+                    const primaryValue = isPositive ? item.credit : item.debit;
+                    return (
+                      <div
+                        key={item.category}
+                        onClick={() => {
+                          setSelectedCategory(item.category);
+                          setActiveSection('ledger');
+                        }}
+                        className="py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 px-2 rounded-lg cursor-pointer transition-colors"
+                      >
+                        <div>
+                          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                            {item.category}
                           </div>
-
-                          <div className="sm:text-right shrink-0">
-                            <div
-                              className={`text-sm font-bold font-mono-tabular ${
-                                isCredit
-                                  ? 'text-[#1E6B38] dark:text-emerald-400'
-                                  : 'text-rose-600 dark:text-rose-400'
-                              }`}
-                            >
-                              {isCredit ? `+${formatVND(tx.credit)}` : `-${formatVND(tx.debit)}`}
-                            </div>
-                            <div className="text-xs font-mono-tabular text-slate-500 dark:text-slate-400">
-                              Số dư: {formatVND(tx.balance)}
-                            </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                            <span className="font-mono-tabular">{item.count} giao dịch</span>
+                            <span aria-hidden="true"> · </span>
+                            <span>Bấm để lọc</span>
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
+                        <div className="text-right font-mono-tabular">
+                          <div
+                            className={`text-sm font-bold ${
+                              item.count === 0
+                                ? 'text-slate-400 dark:text-slate-500'
+                                : isPositive
+                                ? 'text-[#1E6B38] dark:text-emerald-400'
+                                : 'text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            {item.count === 0
+                              ? formatVND(0)
+                              : `${isPositive ? '+' : '-'}${formatVND(primaryValue)}`}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
-            </div>
+
+              <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
+                <span>Phân tích trực tiếp từ trường rem, trcd, trcdnm</span>
+                <button
+                  onClick={() => handleReclassifyAll()}
+                  className="font-semibold text-slate-800 dark:text-slate-200 hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Quét lại #Tag</span>
+                </button>
+              </div>
+            </section>
               </>
             )}
           </div>
@@ -2409,9 +2381,6 @@ export default function App() {
                 <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                   Chi tiết giao dịch sao kê ({filteredTransactions.length.toLocaleString('vi-VN')} dòng)
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Các cột chuẩn: Ngày (trdt), Diễn giải (rem), Phân loại #Tag, Tiền ra (-), Tiền vào (+), Số dư trước (bftrbal) & sau giao dịch (aftrbal)
-                </p>
               </div>
 
               <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl self-start">
@@ -2490,9 +2459,10 @@ export default function App() {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      <th className="py-3 px-4 align-top">Ngày (trdt)</th>
-                      <th className="py-3 px-4 align-top">Diễn giải (rem)</th>
-                      <th className="py-3 px-4 align-top">Phân loại #Tag</th>
+                      <th className="py-3 px-4 align-top w-14">TT</th>
+                      <th className="py-3 px-4 align-top">Ngày</th>
+                      <th className="py-3 px-4 align-top">Nội dung</th>
+                      <th className="py-3 px-4 align-top">#Tag</th>
                       <th className="py-3 px-4 text-right align-top">
                         <div>Tiền ra (-)</div>
                         <div className="mt-0.5 text-[11px] font-mono-tabular font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap">
@@ -2505,17 +2475,20 @@ export default function App() {
                           {kpiMetrics.totalCredit > 0 ? `+${formatVND(kpiMetrics.totalCredit)}` : '0 ₫'}
                         </div>
                       </th>
-                      <th className="py-3 px-4 text-right align-top">Số dư trước (bftrbal)</th>
-                      <th className="py-3 px-4 text-right align-top">Số dư sau (aftrbal)</th>
+                      <th className="py-3 px-4 text-right align-top">Số dư đầu</th>
+                      <th className="py-3 px-4 text-right align-top">Số dư cuối</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs sm:text-sm">
-                    {filteredTransactions.slice(0, 600).map((tx) => {
+                    {filteredTransactions.map((tx, idx) => {
                       return (
                         <tr
                           key={tx.id}
                           className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                         >
+                          <td className="py-3 px-4 font-mono-tabular text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                            {idx + 1}
+                          </td>
                           <td className="py-3 px-4 font-mono-tabular whitespace-nowrap text-slate-800 dark:text-slate-200">
                             <div>{tx.displayDate}</div>
                             {tx.trTime && (
@@ -2552,7 +2525,7 @@ export default function App() {
                             {tx.credit > 0 ? `+${formatVND(tx.credit)}` : '—'}
                           </td>
                           <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap text-slate-500 dark:text-slate-400">
-                            {formatVND(tx.beforeBalance)}
+                            {formatVND(getEffectiveBeforeBalance(tx))}
                           </td>
                           <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap font-semibold text-slate-900 dark:text-white">
                             {formatVND(tx.balance)}

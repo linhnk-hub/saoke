@@ -8,7 +8,10 @@ import {
 import {
   DEFAULT_STATEMENT_METADATA,
   evaluateTransactionClassification,
-  normalizeVietnamese
+  getEffectiveBeforeBalance,
+  normalizeTrTime,
+  normalizeVietnamese,
+  sortTransactionsChronologically
 } from './ipcasClassifier';
 
 export interface ParsedExcelResult {
@@ -259,8 +262,10 @@ export async function parseIpcasExcelFiles(
         let candidateDebit = -1;
         let candidateCredit = -1;
         let candidateBalance = -1;
+        let candidateBeforeBalance = -1;
         let candidateRef = -1;
         let candidateSingleAmount = -1;
+        let candidateTrtm = -1;
 
         row.forEach((cell, cIdx) => {
           const cellNorm = normalizeVietnamese(String(cell || ''));
@@ -274,6 +279,11 @@ export async function parseIpcasExcelFiles(
               cellNorm.includes('date'))
           ) {
             candidateDate = cIdx;
+          } else if (
+            candidateTrtm === -1 &&
+            (cellNorm === 'trtm' || cellNorm === 'gio' || cellNorm.includes('gio gd'))
+          ) {
+            candidateTrtm = cIdx;
           } else if (
             candidateDesc === -1 &&
             (cellNorm === 'rem' ||
@@ -310,6 +320,13 @@ export async function parseIpcasExcelFiles(
           ) {
             candidateCredit = cIdx;
           } else if (
+            candidateBeforeBalance === -1 &&
+            (cellNorm === 'bftrbal' ||
+              cellNorm.includes('du dau') ||
+              cellNorm.includes('du truoc'))
+          ) {
+            candidateBeforeBalance = cIdx;
+          } else if (
             candidateBalance === -1 &&
             (cellNorm === 'aftrbal' ||
               cellNorm.includes('so du') ||
@@ -342,7 +359,9 @@ export async function parseIpcasExcelFiles(
           creditCol = candidateCredit;
           acctAmtCol = candidateSingleAmount;
           balanceCol = candidateBalance;
+          beforeBalCol = candidateBeforeBalance;
           refCol = candidateRef;
+          trtmCol = candidateTrtm;
           break;
         }
       }
@@ -408,17 +427,23 @@ export async function parseIpcasExcelFiles(
         if (debit === 0 && credit === 0) continue;
 
         const balance = balanceCol !== -1 ? parseSignedNumber(row[balanceCol]) : 0;
-        const beforeBalance = beforeBalCol !== -1 ? parseSignedNumber(row[beforeBalCol]) : 0;
+        const rawBeforeBalance = beforeBalCol !== -1 ? parseSignedNumber(row[beforeBalCol]) : 0;
+        const computedBeforeBalance = balance - credit + debit;
+        const beforeBalance =
+          beforeBalCol !== -1 &&
+          (rawBeforeBalance !== 0 ||
+            Math.abs(rawBeforeBalance + credit - debit - balance) <= 1)
+            ? rawBeforeBalance
+            : balance !== 0 || credit !== 0 || debit !== 0
+            ? computedBeforeBalance
+            : 0;
         const refNo =
           refCol !== -1 && row[refCol]
             ? String(row[refCol]).trim()
             : `${trcd || 'GD'}-${parsedDate.year}${String(parsedDate.month).padStart(2, '0')}-${r}`;
 
         const trtmRaw = trtmCol !== -1 ? String(row[trtmCol] || '').trim() : '';
-        const trTime =
-          trtmRaw.length === 6
-            ? `${trtmRaw.slice(0, 2)}:${trtmRaw.slice(2, 4)}:${trtmRaw.slice(4, 6)}`
-            : trtmRaw;
+        const trTime = normalizeTrTime(trtmRaw);
 
         const description =
           rawRem || (trcdnm ? `${trcdnm} (${trcd})` : `Giao dịch ngày ${parsedDate.displayDate}`);
@@ -476,6 +501,15 @@ export async function parseIpcasExcelFiles(
       }
 
       if (sheetRowsCount > 0) {
+        const sheetStartIdx = allTransactions.length - sheetRowsCount;
+        const sheetChrono = sortTransactionsChronologically(
+          allTransactions.slice(sheetStartIdx)
+        );
+        firstBalance =
+          sheetChrono.length > 0 ? getEffectiveBeforeBalance(sheetChrono[0]) : firstBalance;
+        lastBalance =
+          sheetChrono.length > 0 ? sheetChrono[sheetChrono.length - 1].balance : lastBalance;
+
         sheetSummaries.push({
           sheetName,
           yearDetected: detectedYear,
@@ -499,16 +533,17 @@ export async function parseIpcasExcelFiles(
     });
   }
 
-  const years = Array.from(new Set(allTransactions.map((t) => t.year))).sort((a, b) => a - b);
+  const sortedTransactions = sortTransactionsChronologically(allTransactions);
+  const years = Array.from(new Set(sortedTransactions.map((t) => t.year))).sort((a, b) => a - b);
   const periodStr =
     years.length > 1
       ? `Năm ${years[0]} — ${years[years.length - 1]} (${years.length} năm · ${sheetSummaries.length} sheet)`
       : years.length === 1
-      ? `Năm ${years[0]} (${allTransactions.length} giao dịch)`
+      ? `Năm ${years[0]} (${sortedTransactions.length} giao dịch)`
       : DEFAULT_STATEMENT_METADATA.statementPeriod;
 
   return {
-    transactions: allTransactions,
+    transactions: sortedTransactions,
     sheetSummaries,
     metadata: {
       currency: 'VND',

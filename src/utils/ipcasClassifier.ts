@@ -367,3 +367,195 @@ export const DEFAULT_STATEMENT_METADATA: StatementSummaryMetadata = {
 export function parseAttachedIpcasDataset(_rules: TagRule[] = DEFAULT_TAG_RULES): TransactionRecord[] {
   return [];
 }
+
+export function normalizeTrTime(raw?: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^\d{5,6}$/.test(s)) {
+    const p = s.padStart(6, '0');
+    return `${p.slice(0, 2)}:${p.slice(2, 4)}:${p.slice(4, 6)}`;
+  }
+  const colonMatch = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (colonMatch) {
+    return `${colonMatch[1].padStart(2, '0')}:${colonMatch[2]}:${(colonMatch[3] || '00').padStart(2, '0')}`;
+  }
+  return s;
+}
+
+export function getEffectiveBeforeBalance(tx: TransactionRecord): number {
+  const computed = tx.balance - tx.credit + tx.debit;
+  if (tx.beforeBalance !== 0) {
+    if (Math.abs(tx.beforeBalance + tx.credit - tx.debit - tx.balance) <= 1) {
+      return tx.beforeBalance;
+    }
+    if (tx.balance !== 0) {
+      return computed;
+    }
+    return tx.beforeBalance;
+  }
+  if (tx.balance !== 0 || tx.credit !== 0 || tx.debit !== 0) {
+    return computed;
+  }
+  return 0;
+}
+
+/**
+ * Sorts transactions in true chronological order across dates, and within each date
+ * reconstructs the exact ledger balance chain (after[i] === before[i+1]) anchored
+ * to the previous day's closing balance, breaking any remaining ties by trTime.
+ */
+export function sortTransactionsChronologically(
+  txs: TransactionRecord[]
+): TransactionRecord[] {
+  if (txs.length <= 1) return [...txs];
+
+  const byDate = new Map<string, Array<{ tx: TransactionRecord; origIdx: number }>>();
+  txs.forEach((tx, origIdx) => {
+    const key = tx.date || '';
+    const arr = byDate.get(key);
+    if (arr) arr.push({ tx, origIdx });
+    else byDate.set(key, [{ tx, origIdx }]);
+  });
+
+  const sortedDates = Array.from(byDate.keys()).sort((a, b) => (a > b ? 1 : a < b ? -1 : 0));
+  const result: TransactionRecord[] = [];
+  let prevClosingBalance: number | null = null;
+
+  type EnrichedDayTx = {
+    tx: TransactionRecord;
+    origIdx: number;
+    before: number;
+    time: string;
+  };
+
+  const findBalanceChain = (
+    items: EnrichedDayTx[],
+    anchorStartBalance: number | null,
+    nextDayBefores: Set<number> | null
+  ): EnrichedDayTx[] | null => {
+    const n = items.length;
+    if (n <= 1) return items;
+    if (n > 28) return null;
+
+    const afterVals = new Set(items.map((it) => Math.round(it.tx.balance)));
+    const baseSorted = [...items].sort((a, b) => {
+      if (a.time && b.time && a.time !== b.time) return a.time > b.time ? 1 : -1;
+      return a.origIdx - b.origIdx;
+    });
+
+    const candidateStarts = baseSorted.filter((it) =>
+      anchorStartBalance !== null
+        ? Math.abs(it.before - anchorStartBalance) <= 1
+        : !afterVals.has(Math.round(it.before))
+    );
+
+    const startOrder =
+      candidateStarts.length > 0
+        ? [
+            ...candidateStarts,
+            ...baseSorted.filter((it) => !candidateStarts.includes(it))
+          ]
+        : baseSorted;
+
+    // Prefer candidates matching anchorStartBalance first when anchor is available
+    const tryStartPool =
+      anchorStartBalance !== null && candidateStarts.length > 0 ? candidateStarts : startOrder;
+
+    let steps = 0;
+    const MAX_STEPS = 600;
+    const used = new Array<boolean>(n).fill(false);
+    const path: EnrichedDayTx[] = [];
+    let bestPartialOrFull: EnrichedDayTx[] | null = null;
+
+    const dfs = (lastAfter: number): boolean => {
+      if (++steps > MAX_STEPS) return false;
+      if (path.length === n) {
+        if (nextDayBefores && nextDayBefores.size > 0) {
+          const endBal = Math.round(path[n - 1].tx.balance);
+          if (
+            nextDayBefores.has(endBal) ||
+            nextDayBefores.has(endBal - 1) ||
+            nextDayBefores.has(endBal + 1)
+          ) {
+            bestPartialOrFull = [...path];
+            return true;
+          }
+          if (!bestPartialOrFull) bestPartialOrFull = [...path];
+          return false;
+        }
+        bestPartialOrFull = [...path];
+        return true;
+      }
+
+      for (let i = 0; i < baseSorted.length; i++) {
+        if (used[i]) continue;
+        if (Math.abs(baseSorted[i].before - lastAfter) <= 1) {
+          used[i] = true;
+          path.push(baseSorted[i]);
+          if (dfs(baseSorted[i].tx.balance)) return true;
+          path.pop();
+          used[i] = false;
+        }
+      }
+      return false;
+    };
+
+    for (const startItem of tryStartPool) {
+      const startIdx = baseSorted.indexOf(startItem);
+      if (startIdx === -1) continue;
+      used.fill(false);
+      path.length = 0;
+      used[startIdx] = true;
+      path.push(startItem);
+      if (dfs(startItem.tx.balance)) return bestPartialOrFull;
+      if (bestPartialOrFull && anchorStartBalance !== null) return bestPartialOrFull;
+    }
+
+    return bestPartialOrFull;
+  };
+
+  for (let dIdx = 0; dIdx < sortedDates.length; dIdx++) {
+    const dateKey = sortedDates[dIdx];
+    const group = byDate.get(dateKey)!;
+    if (group.length === 1) {
+      result.push(group[0].tx);
+      prevClosingBalance = group[0].tx.balance;
+      continue;
+    }
+
+    const enriched: EnrichedDayTx[] = group.map(({ tx, origIdx }) => ({
+      tx,
+      origIdx,
+      before: getEffectiveBeforeBalance(tx),
+      time: normalizeTrTime(tx.trTime)
+    }));
+
+    const hasBalances = enriched.some(
+      (it) => it.tx.balance !== 0 || it.tx.beforeBalance !== 0
+    );
+
+    let nextDayBefores: Set<number> | null = null;
+    if (dIdx + 1 < sortedDates.length) {
+      const nextGroup = byDate.get(sortedDates[dIdx + 1])!;
+      nextDayBefores = new Set(
+        nextGroup.map(({ tx }) => Math.round(getEffectiveBeforeBalance(tx)))
+      );
+    }
+
+    const chained: EnrichedDayTx[] | null = hasBalances
+      ? findBalanceChain(enriched, prevClosingBalance, nextDayBefores)
+      : null;
+
+    const ordered: EnrichedDayTx[] =
+      chained ||
+      [...enriched].sort((a, b) => {
+        if (a.time && b.time && a.time !== b.time) return a.time > b.time ? 1 : -1;
+        return a.origIdx - b.origIdx;
+      });
+
+    ordered.forEach((it) => result.push(it.tx));
+    prevClosingBalance = ordered[ordered.length - 1].tx.balance;
+  }
+
+  return result;
+}

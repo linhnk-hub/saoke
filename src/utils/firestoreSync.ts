@@ -176,39 +176,9 @@ export async function syncFullLedgerToCloud(
   }
 
   // Batch operations (limit 400 per commit to stay safely under 500)
+  // Write rules first so newly created/updated #Tags commit in Batch 1 immediately
   type OpFn = (batch: ReturnType<typeof writeBatch>) => void;
   const ops: OpFn[] = [];
-
-  if (options?.replaceTransactions) {
-    existingTxIds.forEach((oldId) => {
-      if (!seenTxIds.has(oldId)) {
-        const ref = doc(db, 'users', uid, 'transactions', oldId);
-        ops.push((batch) => batch.delete(ref));
-      }
-    });
-  }
-
-  normalizedTxs.forEach((tx, idx) => {
-    const ref = doc(db, 'users', uid, 'transactions', tx.id);
-    const payload = buildTransactionPayload(uid, tx, tx.id, idx);
-    if (existingTxIds.has(tx.id)) {
-      const { ownerId: _o, id: _i, ...updatable } = payload;
-      ops.push((batch) =>
-        batch.update(ref, {
-          ...updatable,
-          updatedAt: serverTimestamp()
-        })
-      );
-    } else {
-      ops.push((batch) =>
-        batch.set(ref, {
-          ...payload,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        })
-      );
-    }
-  });
 
   const nextRuleIds = new Set<string>();
   rules.forEach((rule, idx) => {
@@ -241,6 +211,37 @@ export async function syncFullLedgerToCloud(
     if (!nextRuleIds.has(oldRuleId)) {
       const ref = doc(db, 'users', uid, 'rules', oldRuleId);
       ops.push((batch) => batch.delete(ref));
+    }
+  });
+
+  if (options?.replaceTransactions) {
+    existingTxIds.forEach((oldId) => {
+      if (!seenTxIds.has(oldId)) {
+        const ref = doc(db, 'users', uid, 'transactions', oldId);
+        ops.push((batch) => batch.delete(ref));
+      }
+    });
+  }
+
+  normalizedTxs.forEach((tx, idx) => {
+    const ref = doc(db, 'users', uid, 'transactions', tx.id);
+    const payload = buildTransactionPayload(uid, tx, tx.id, idx);
+    if (existingTxIds.has(tx.id)) {
+      const { ownerId: _o, id: _i, ...updatable } = payload;
+      ops.push((batch) =>
+        batch.update(ref, {
+          ...updatable,
+          updatedAt: serverTimestamp()
+        })
+      );
+    } else {
+      ops.push((batch) =>
+        batch.set(ref, {
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
     }
   });
 
@@ -573,7 +574,7 @@ export function subscribeCloudLedger(
             data.direction === 'IN' || data.direction === 'OUT' || data.direction === 'BOTH'
               ? data.direction
               : 'BOTH',
-          priority: Number(data.priority || 50),
+          priority: typeof data.priority === 'number' ? data.priority : Number(data.priority ?? 50),
           description: String(data.description || ''),
           isCustom: Boolean(data.isCustom)
         };
