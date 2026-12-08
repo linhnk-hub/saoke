@@ -1401,8 +1401,6 @@ export default function App() {
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
                   <span className="font-mono-tabular">{kpiMetrics.totalIncomeCount} khoản</span>
-                  <span aria-hidden="true">·</span>
-                  <span>Lương, thưởng, ăn ca, NG</span>
                 </div>
               </div>
 
@@ -1676,7 +1674,7 @@ export default function App() {
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
                 }`}
               >
-                Tất cả ({transactions.length})
+                Tất cả ({filteredTransactions.length})
               </button>
 
               {allCategories
