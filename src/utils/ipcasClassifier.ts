@@ -35,9 +35,7 @@ export const DEFAULT_CATEGORIES: string[] = [
   'Phí dịch vụ',
   'Lãi tiền gửi',
   'Lãi thấu chi',
-  'Chuyển khoản & Thanh toán',
-  'Rút tiền mặt',
-  'Khác'
+  'Rút tiền mặt'
 ];
 
 export const DEFAULT_TAG_RULES: TagRule[] = [
@@ -222,21 +220,6 @@ export const DEFAULT_TAG_RULES: TagRule[] = [
     direction: 'OUT',
     priority: 80,
     description: 'Giao dịch rút tiền mặt'
-  },
-  {
-    id: 'rule-transfer',
-    category: 'Chuyển khoản & Thanh toán',
-    keywords: [
-      'tra tien vay',
-      'chuyen khoan',
-      'chuyen tien',
-      'thanh toan',
-      'ibft',
-      'napas'
-    ],
-    direction: 'BOTH',
-    priority: 60,
-    description: 'Các giao dịch chuyển khoản cá nhân, trả tiền vay và thanh toán khác'
   }
 ];
 
