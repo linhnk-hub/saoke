@@ -2694,8 +2694,8 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Bottom Tab Bar (4 tabs) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-4 items-center h-16 pb-safe">
+      {/* Mobile Bottom Tab Bar (3 tabs) */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-3 items-center h-16 pb-safe">
         <button
           onClick={() => setActiveSection('overview')}
           className={`flex flex-col items-center justify-center min-h-[44px] text-[10px] font-medium cursor-pointer ${
@@ -2730,18 +2730,6 @@ export default function App() {
         >
           <SlidersHorizontal className="w-5 h-5" />
           <span className="mt-1">#Tag</span>
-        </button>
-
-        <button
-          onClick={() => setActiveSection('security')}
-          className={`flex flex-col items-center justify-center min-h-[44px] text-[10px] font-medium cursor-pointer ${
-            activeSection === 'security'
-              ? 'text-[#9B1B30] dark:text-[#f0657b] font-bold'
-              : 'text-slate-500 dark:text-slate-400'
-          }`}
-        >
-          <Fingerprint className="w-5 h-5" />
-          <span className="mt-1">Bảo mật</span>
         </button>
       </nav>
 
