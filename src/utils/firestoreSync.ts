@@ -335,6 +335,7 @@ export async function syncRulesToCloud(user: User, rules: TagRule[]): Promise<vo
     const payload = buildRulePayload(uid, rule, safeRuleId);
     if (existingRuleIds.has(safeRuleId)) {
       batch.update(ref, {
+        category: payload.category,
         keywords: payload.keywords,
         direction: payload.direction,
         priority: payload.priority,
