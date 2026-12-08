@@ -1045,14 +1045,16 @@ export default function App() {
     [transactions]
   );
 
-  const filteredTransactions = useMemo(() => {
+  const isUnclassifiedCategory = (category?: string): boolean => {
+    const trimmed = (category || '').trim();
+    return !trimmed || trimmed.toLocaleLowerCase('vi-VN') === 'chưa phân loại';
+  };
+
+  const nonCategoryFilteredTransactions = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     return chronologicalTransactions.filter((t) => {
       if (selectedYear !== 'ALL' && t.year !== selectedYear) return false;
       if (selectedMonth !== 'ALL' && t.month !== selectedMonth) return false;
-      if (selectedCategory !== 'ALL' && t.category !== selectedCategory) {
-        return false;
-      }
       if (directionFilter === 'IN' && t.credit <= 0) return false;
       if (directionFilter === 'OUT' && t.debit <= 0) return false;
       if (q) {
@@ -1061,7 +1063,20 @@ export default function App() {
       }
       return true;
     });
-  }, [chronologicalTransactions, selectedYear, selectedMonth, selectedCategory, directionFilter, searchQuery]);
+  }, [chronologicalTransactions, selectedYear, selectedMonth, directionFilter, searchQuery]);
+
+  const unclassifiedCount = useMemo(
+    () => nonCategoryFilteredTransactions.filter((t) => isUnclassifiedCategory(t.category)).length,
+    [nonCategoryFilteredTransactions]
+  );
+
+  const filteredTransactions = useMemo(() => {
+    if (selectedCategory === 'ALL') return nonCategoryFilteredTransactions;
+    if (selectedCategory === 'Chưa phân loại') {
+      return nonCategoryFilteredTransactions.filter((t) => isUnclassifiedCategory(t.category));
+    }
+    return nonCategoryFilteredTransactions.filter((t) => t.category === selectedCategory);
+  }, [nonCategoryFilteredTransactions, selectedCategory]);
 
   // Compute KPIs including: Tổng thu nhập tiền lương, Tổng thu, Tổng chi, Số dư đầu, Số dư cuối
   const kpiMetrics = useMemo(() => {
@@ -2066,7 +2081,7 @@ export default function App() {
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
                 }`}
               >
-                Tất cả ({filteredTransactions.length})
+                Tất cả ({nonCategoryFilteredTransactions.length})
               </button>
 
               {visibleCategories.map((cat, index) => {
@@ -2164,6 +2179,24 @@ export default function App() {
                   </div>
                 );
               })}
+
+              {(unclassifiedCount > 0 || selectedCategory === 'Chưa phân loại') && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedCategory((prev) =>
+                      prev === 'Chưa phân loại' ? 'ALL' : 'Chưa phân loại'
+                    )
+                  }
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    selectedCategory === 'Chưa phân loại'
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold'
+                      : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                  }`}
+                >
+                  Chưa phân loại ({unclassifiedCount})
+                </button>
+              )}
 
               {hiddenCategories.length > 0 && (
                 <button
@@ -2455,87 +2488,170 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      <th className="py-3 px-4 align-top w-14">TT</th>
-                      <th className="py-3 px-4 align-top">Ngày</th>
-                      <th className="py-3 px-4 align-top">Nội dung</th>
-                      <th className="py-3 px-4 align-top">#Tag</th>
-                      <th className="py-3 px-4 text-right align-top">
-                        <div>Tiền ra (-)</div>
-                        <div className="mt-0.5 text-[11px] font-mono-tabular font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap">
-                          {kpiMetrics.totalDebit > 0 ? `-${formatVND(kpiMetrics.totalDebit)}` : '0 ₫'}
+              <>
+                {/* Mobile stacked view (< 768px) — zero horizontal overflow */}
+                <div className="md:hidden divide-y divide-slate-200 dark:divide-slate-800">
+                  <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <span className="text-slate-500 dark:text-slate-400">Tổng chi: </span>
+                      <span className="font-mono-tabular font-bold text-rose-600 dark:text-rose-400">
+                        {kpiMetrics.totalDebit > 0 ? `-${formatVND(kpiMetrics.totalDebit)}` : '0 ₫'}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-slate-500 dark:text-slate-400">Tổng thu: </span>
+                      <span className="font-mono-tabular font-bold text-[#1E6B38] dark:text-emerald-400">
+                        {kpiMetrics.totalCredit > 0 ? `+${formatVND(kpiMetrics.totalCredit)}` : '0 ₫'}
+                      </span>
+                    </div>
+                  </div>
+                  {filteredTransactions.map((tx, idx) => (
+                    <div key={tx.id} className="p-3.5 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 font-mono-tabular text-slate-600 dark:text-slate-300">
+                          <span className="text-slate-400 dark:text-slate-500">#{idx + 1}</span>
+                          <span className="font-semibold text-slate-800 dark:text-slate-200">
+                            {tx.displayDate}
+                          </span>
+                          {tx.trTime && <span className="text-[11px] text-slate-400">{tx.trTime}</span>}
                         </div>
-                      </th>
-                      <th className="py-3 px-4 text-right align-top">
-                        <div>Tiền vào (+)</div>
-                        <div className="mt-0.5 text-[11px] font-mono-tabular font-bold text-[#1E6B38] dark:text-emerald-400 whitespace-nowrap">
-                          {kpiMetrics.totalCredit > 0 ? `+${formatVND(kpiMetrics.totalCredit)}` : '0 ₫'}
-                        </div>
-                      </th>
-                      <th className="py-3 px-4 text-right align-top">Số dư đầu</th>
-                      <th className="py-3 px-4 text-right align-top">Số dư cuối</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs sm:text-sm">
-                    {filteredTransactions.map((tx, idx) => {
-                      return (
-                        <tr
-                          key={tx.id}
-                          className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                        <select
+                          value={isUnclassifiedCategory(tx.category) ? 'Chưa phân loại' : tx.category}
+                          onChange={(e) =>
+                            handleManualCategoryChange(
+                              tx.id,
+                              e.target.value as TransactionCategory
+                            )
+                          }
+                          aria-label="Đổi phân loại #Tag"
+                          className="max-w-[140px] truncate text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-900 dark:text-white focus:outline-none focus:border-[#9B1B30] cursor-pointer"
                         >
-                          <td className="py-3 px-4 font-mono-tabular text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                            {idx + 1}
-                          </td>
-                          <td className="py-3 px-4 font-mono-tabular whitespace-nowrap text-slate-800 dark:text-slate-200">
-                            <div>{tx.displayDate}</div>
-                            {tx.trTime && (
-                              <div className="text-[11px] text-slate-400">{tx.trTime}</div>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 font-medium text-slate-900 dark:text-white max-w-md">
-                            <div>{tx.description}</div>
-                          </td>
-                          <td className="py-3 px-4 whitespace-nowrap">
-                            <select
-                              value={tx.category}
-                              onChange={(e) =>
-                                handleManualCategoryChange(
-                                  tx.id,
-                                  e.target.value as TransactionCategory
-                                )
-                              }
-                              aria-label="Đổi phân loại #Tag"
-                              className="text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#9B1B30] cursor-pointer"
-                            >
-                              <option value="Chưa phân loại">Chưa phân loại</option>
-                              {allCategories.map((cat) => (
-                                <option key={cat} value={cat}>
-                                  {cat}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap text-rose-600 dark:text-rose-400 font-medium">
-                            {tx.debit > 0 ? `-${formatVND(tx.debit)}` : '—'}
-                          </td>
-                          <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap text-[#1E6B38] dark:text-emerald-400 font-semibold">
-                            {tx.credit > 0 ? `+${formatVND(tx.credit)}` : '—'}
-                          </td>
-                          <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap text-slate-500 dark:text-slate-400">
-                            {formatVND(getEffectiveBeforeBalance(tx))}
-                          </td>
-                          <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap font-semibold text-slate-900 dark:text-white">
+                          <option value="Chưa phân loại">Chưa phân loại</option>
+                          {allCategories.map((cat) => (
+                            <option key={cat} value={cat}>
+                              {cat}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="font-medium text-slate-900 dark:text-white break-words [overflow-wrap:anywhere]">
+                        {tx.description}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 font-mono-tabular">
+                        <div className="flex items-center gap-3">
+                          {tx.debit > 0 && (
+                            <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                              -{formatVND(tx.debit)}
+                            </span>
+                          )}
+                          {tx.credit > 0 && (
+                            <span className="text-[#1E6B38] dark:text-emerald-400 font-semibold">
+                              +{formatVND(tx.credit)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          <span>{formatVND(getEffectiveBeforeBalance(tx))}</span>
+                          <span className="mx-1">→</span>
+                          <span className="font-semibold text-slate-800 dark:text-slate-200">
                             {formatVND(tx.balance)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop & Tablet compact fixed table (>= 768px) — zero horizontal overflow */}
+                <div className="hidden md:block w-full overflow-x-hidden">
+                  <table className="w-full table-fixed text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-[11px] lg:text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        <th className="py-2.5 px-2 align-top w-[38px] lg:w-[44px]">TT</th>
+                        <th className="py-2.5 px-1.5 lg:px-2 align-top w-[76px] lg:w-[86px]">Ngày</th>
+                        <th className="py-2.5 px-2 align-top">Nội dung</th>
+                        <th className="py-2.5 px-1.5 lg:px-2 align-top w-[104px] lg:w-[122px] xl:w-[132px]">
+                          #Tag
+                        </th>
+                        <th className="py-2.5 px-1.5 lg:px-2 text-right align-top w-[96px] lg:w-[118px] xl:w-[128px]">
+                          <div>Tiền ra (-)</div>
+                          <div className="mt-0.5 text-[10px] lg:text-[11px] font-mono-tabular font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap truncate">
+                            {kpiMetrics.totalDebit > 0 ? `-${formatVND(kpiMetrics.totalDebit)}` : '0 ₫'}
+                          </div>
+                        </th>
+                        <th className="py-2.5 px-1.5 lg:px-2 text-right align-top w-[96px] lg:w-[118px] xl:w-[128px]">
+                          <div>Tiền vào (+)</div>
+                          <div className="mt-0.5 text-[10px] lg:text-[11px] font-mono-tabular font-bold text-[#1E6B38] dark:text-emerald-400 whitespace-nowrap truncate">
+                            {kpiMetrics.totalCredit > 0 ? `+${formatVND(kpiMetrics.totalCredit)}` : '0 ₫'}
+                          </div>
+                        </th>
+                        <th className="py-2.5 px-1.5 lg:px-2 text-right align-top w-[96px] lg:w-[118px] xl:w-[128px]">
+                          Số dư đầu
+                        </th>
+                        <th className="py-2.5 px-1.5 lg:px-2 text-right align-top w-[96px] lg:w-[118px] xl:w-[128px]">
+                          Số dư cuối
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+                      {filteredTransactions.map((tx, idx) => {
+                        return (
+                          <tr
+                            key={tx.id}
+                            className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                          >
+                            <td className="py-2.5 px-2 font-mono-tabular text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                              {idx + 1}
+                            </td>
+                            <td className="py-2.5 px-1.5 lg:px-2 font-mono-tabular whitespace-nowrap text-slate-800 dark:text-slate-200">
+                              <div>{tx.displayDate}</div>
+                              {tx.trTime && (
+                                <div className="text-[10px] text-slate-400">{tx.trTime}</div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-2 font-medium text-slate-900 dark:text-white break-words [overflow-wrap:anywhere]">
+                              <div>{tx.description}</div>
+                            </td>
+                            <td className="py-2.5 px-1.5 lg:px-2">
+                              <select
+                                value={isUnclassifiedCategory(tx.category) ? 'Chưa phân loại' : tx.category}
+                                onChange={(e) =>
+                                  handleManualCategoryChange(
+                                    tx.id,
+                                    e.target.value as TransactionCategory
+                                  )
+                                }
+                                aria-label="Đổi phân loại #Tag"
+                                title={tx.category}
+                                className="w-full max-w-full truncate text-[11px] lg:text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 lg:px-2 py-1 text-slate-900 dark:text-white focus:outline-none focus:border-[#9B1B30] cursor-pointer"
+                              >
+                                <option value="Chưa phân loại">Chưa phân loại</option>
+                                {allCategories.map((cat) => (
+                                  <option key={cat} value={cat}>
+                                    {cat}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-2.5 px-1.5 lg:px-2 text-right font-mono-tabular whitespace-nowrap text-[11px] xl:text-xs text-rose-600 dark:text-rose-400 font-medium">
+                              {tx.debit > 0 ? `-${formatVND(tx.debit)}` : '—'}
+                            </td>
+                            <td className="py-2.5 px-1.5 lg:px-2 text-right font-mono-tabular whitespace-nowrap text-[11px] xl:text-xs text-[#1E6B38] dark:text-emerald-400 font-semibold">
+                              {tx.credit > 0 ? `+${formatVND(tx.credit)}` : '—'}
+                            </td>
+                            <td className="py-2.5 px-1.5 lg:px-2 text-right font-mono-tabular whitespace-nowrap text-[11px] xl:text-xs text-slate-500 dark:text-slate-400">
+                              {formatVND(getEffectiveBeforeBalance(tx))}
+                            </td>
+                            <td className="py-2.5 px-1.5 lg:px-2 text-right font-mono-tabular whitespace-nowrap text-[11px] xl:text-xs font-semibold text-slate-900 dark:text-white">
+                              {formatVND(tx.balance)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
         )}
