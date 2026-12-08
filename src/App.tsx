@@ -130,6 +130,7 @@ export default function App() {
   const [sheetSummaries, setSheetSummaries] = useState<SheetImportSummary[]>([]);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [editingRuleNameInput, setEditingRuleNameInput] = useState<string>('');
+  const [hiddenCategories, setHiddenCategories] = useState<string[]>([]);
 
   // Navigation & Filters
   const [activeSection, setActiveSection] = useState<
@@ -703,24 +704,18 @@ export default function App() {
   };
 
   const allCategories = useMemo<TransactionCategory[]>(() => {
-    const list: string[] = [...DEFAULT_CATEGORIES];
-    const seen = new Set(list.map((c) => normalizeVietnamese(c)));
+    const list: string[] = [];
+    const seen = new Set<string>();
     rules.forEach((r) => {
-      const norm = normalizeVietnamese(r.category);
+      const cat = (r.category || '').trim();
+      const norm = normalizeVietnamese(cat);
       if (norm && !seen.has(norm)) {
         seen.add(norm);
-        list.push(r.category);
-      }
-    });
-    transactions.forEach((t) => {
-      const norm = normalizeVietnamese(t.category);
-      if (norm && !seen.has(norm)) {
-        seen.add(norm);
-        list.push(t.category);
+        list.push(cat);
       }
     });
     return list;
-  }, [rules, transactions]);
+  }, [rules]);
 
   const handleOpenAddTagModal = () => {
     setNewTagName('');
@@ -1681,19 +1676,74 @@ export default function App() {
                 Tất cả ({transactions.length})
               </button>
 
-              {allCategories.map((cat) => (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    selectedCategory === cat
-                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
+              {allCategories
+                .filter((cat) => !hiddenCategories.includes(cat))
+                .map((cat, index) => (
+                  <div
+                    key={cat}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('text/plain', String(index));
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const fromIdx = Number(e.dataTransfer.getData('text/plain'));
+                      const visibleList = allCategories.filter((c) => !hiddenCategories.includes(c));
+                      const toCat = visibleList[index];
+                      if (Number.isNaN(fromIdx) || !toCat) return;
+                      const fromCat = visibleList[fromIdx];
+                      if (fromCat === toCat) return;
+
+                      // Reorder rules array based on new category positions
+                      const oldRulesMap = new Map(rules.map((r) => [r.category, r]));
+                      const restRules = rules.filter((r) => !visibleList.includes(r.category));
+                      const newVisibleOrder = [...visibleList];
+                      const moved = newVisibleOrder.splice(fromIdx, 1)[0];
+                      const targetIdx = newVisibleOrder.indexOf(toCat);
+                      newVisibleOrder.splice(targetIdx, 0, moved);
+
+                      const reorderedRules = [
+                        ...newVisibleOrder.map((c) => oldRulesMap.get(c)).filter(Boolean) as TagRule[],
+                        ...restRules
+                      ];
+                      setRules(reorderedRules);
+                      if (cloudUser) {
+                        syncRulesToCloud(cloudUser, reorderedRules).catch((err) =>
+                          console.error('Cloud rules reorder failed:', err)
+                        );
+                      }
+                    }}
+                    className="relative group inline-flex items-center"
+                    title="Kéo thả để đổi vị trí tag"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategory(cat)}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-grab active:cursor-grabbing ${
+                        selectedCategory === cat
+                          ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setHiddenCategories((prev) => [...prev, cat]);
+                        if (selectedCategory === cat) setSelectedCategory('ALL');
+                      }}
+                      title="Ẩn tag này trên thanh lọc"
+                      className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-slate-800 text-white rounded-full text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-150 transition-opacity shadow-xs cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
             </div>
           </div>
         </section>
