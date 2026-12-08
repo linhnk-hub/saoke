@@ -779,11 +779,14 @@ export default function App() {
 
   const handleDeleteCustomTag = (ruleId: string) => {
     const target = rules.find((r) => r.id === ruleId);
-    if (!target || !target.isCustom) return;
+    if (!target) return;
     const updated = rules.filter((r) => r.id !== ruleId);
     setRules(updated);
     if (selectedCategory === target.category) {
       setSelectedCategory('ALL');
+    }
+    if (cloudUser) {
+      syncRulesToCloud(cloudUser, updated).catch((err) => console.error('Cloud rules sync failed:', err));
     }
     handleReclassifyAll(updated);
   };
@@ -2131,31 +2134,43 @@ export default function App() {
         {/* SECTION 4: #TAG RULE ENGINE */}
         {activeSection === 'rules' && (
           <section className="space-y-6">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                  Cấu hình từ khóa tự động gán #Tag
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  Hệ thống tự động quét cột <code>rem</code>, <code>trcd</code> và <code>trcdnm</code> để phân loại chính xác từng dòng sao kê.
-                </p>
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                    Cấu hình từ khóa tự động gán #Tag
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                    Hệ thống tự động quét cột <code>rem</code>, <code>trcd</code> và <code>trcdnm</code> để phân loại chính xác từng dòng sao kê.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleOpenAddTagModal}
+                    className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:opacity-90 transition-opacity flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Thêm tag mới</span>
+                  </button>
+                  <button
+                    onClick={() => handleReclassifyAll()}
+                    className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-[#9B1B30] text-white rounded-xl hover:bg-[#7D1526] transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                  >
+                    <RefreshCw className="w-4 h-4" />
+                    <span>Áp dụng & phân loại lại toàn bộ</span>
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleOpenAddTagModal}
-                  className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:opacity-90 transition-opacity flex items-center gap-2 whitespace-nowrap cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Thêm tag mới</span>
-                </button>
-                <button
-                  onClick={() => handleReclassifyAll()}
-                  className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-[#9B1B30] text-white rounded-xl hover:bg-[#7D1526] transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                  <span>Áp dụng & phân loại lại toàn bộ</span>
-                </button>
+
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
+                <div className="font-semibold text-slate-800 dark:text-slate-200">💡 Giải thích khái niệm Ưu tiên và số đi kèm:</div>
+                <p>
+                  • <strong>Ưu tiên (Priority):</strong> Khi một giao dịch khớp với từ khóa của nhiều #Tag khác nhau, hệ thống sẽ ưu tiên áp dụng #Tag có số ưu tiên lớn hơn trước để tránh gán nhầm.
+                </p>
+                <p>
+                  • <strong>Số kế bên (Ví dụ: Ưu tiên 100, 98, 95...):</strong> Giá trị số càng lớn thì mức độ ưu tiên càng cao (từ 0 đến 1000). Các quy tắc đặc thù (như phí dịch vụ, lãi thấu chi) thường được đặt số ưu tiên cao nhất để quét trước các giao dịch chung chung.
+                </p>
               </div>
             </div>
 
@@ -2223,16 +2238,14 @@ export default function App() {
                             : 'Cả 2 chiều'}{' '}
                           · Ưu tiên {rule.priority}
                         </span>
-                        {rule.isCustom && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteCustomTag(rule.id)}
-                            title="Xóa tag tự tạo này"
-                            className="p-1 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCustomTag(rule.id)}
+                          title="Xóa tag này"
+                          className="p-1 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
