@@ -714,8 +714,16 @@ export default function App() {
         list.push(cat);
       }
     });
+    transactions.forEach((t) => {
+      const cat = (t.category || '').trim();
+      const norm = normalizeVietnamese(cat);
+      if (norm && !seen.has(norm)) {
+        seen.add(norm);
+        list.push(cat);
+      }
+    });
     return list;
-  }, [rules]);
+  }, [rules, transactions]);
 
   const handleOpenAddTagModal = () => {
     setNewTagName('');
@@ -2162,7 +2170,7 @@ export default function App() {
               </div>
 
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
-                <div className="font-semibold text-slate-800 dark:text-slate-200">💡 Giải thích khái niệm Ưu tiên và số đi kèm:</div>
+                <div className="font-semibold text-slate-800 dark:text-slate-200">Ghi chú:</div>
                 <p>
                   • <strong>Ưu tiên (Priority):</strong> Khi một giao dịch khớp với từ khóa của nhiều #Tag khác nhau, hệ thống sẽ ưu tiên áp dụng #Tag có số ưu tiên lớn hơn trước để tránh gán nhầm.
                 </p>
