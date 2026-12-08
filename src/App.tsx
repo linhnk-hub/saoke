@@ -4,7 +4,6 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
-  Cloud,
   Edit2,
   Filter,
   Fingerprint,
@@ -12,6 +11,7 @@ import {
   Layers,
   Lock,
   LogOut,
+  Menu,
   Moon,
   Plus,
   Power,
@@ -35,16 +35,15 @@ import {
   TransactionRecord
 } from './types/ipcas';
 import {
-  DEFAULT_CATEGORIES,
   DEFAULT_STATEMENT_METADATA,
   DEFAULT_TAG_RULES,
   evaluateTransactionClassification,
-  mergeDefaultTagRules,
-  normalizeVietnamese,
-  parseAttachedIpcasDataset
+  normalizeVietnamese
 } from './utils/ipcasClassifier';
 import { parseIpcasExcelFiles } from './utils/excelParser';
 import {
+  clearAllCloudTransactions,
+  ensureLegacyCloudDataPurged,
   subscribeCloudLedger,
   syncFullLedgerToCloud,
   syncRulesToCloud,
@@ -61,12 +60,41 @@ import {
   verifyPasskeyOrFaceId
 } from './utils/webauthnAuth';
 
-const STORAGE_KEY_TX = 'saoke_ipcas_transactions_v3';
-const STORAGE_KEY_RULES = 'saoke_ipcas_rules_v3';
-const STORAGE_KEY_META = 'saoke_ipcas_meta_v3';
-const STORAGE_KEY_HAS_IMPORT = 'saoke_ipcas_has_custom_import_v3';
+const STORAGE_KEY_TX = 'saoke_ipcas_transactions_v4';
+const STORAGE_KEY_RULES = 'saoke_ipcas_rules_v4';
+const STORAGE_KEY_META = 'saoke_ipcas_meta_v4';
+const STORAGE_KEY_HAS_IMPORT = 'saoke_ipcas_has_custom_import_v4';
 
-const PINNED_OVERVIEW_TAGS = new Set<string>(['Đoàn phí', 'Ủng hộ']);
+const PINNED_OVERVIEW_TAGS = new Set<string>();
+
+if (typeof window !== 'undefined') {
+  try {
+    const legacyTxKeys = [
+      'saoke_ipcas_transactions_v1',
+      'saoke_ipcas_transactions_v2',
+      'saoke_ipcas_transactions_v3',
+      'saoke_ipcas_meta_v1',
+      'saoke_ipcas_meta_v2',
+      'saoke_ipcas_meta_v3',
+      'saoke_ipcas_has_custom_import_v1',
+      'saoke_ipcas_has_custom_import_v2',
+      'saoke_ipcas_has_custom_import_v3'
+    ];
+    legacyTxKeys.forEach((k) => localStorage.removeItem(k));
+
+    if (!localStorage.getItem(STORAGE_KEY_RULES)) {
+      const prevRules = localStorage.getItem('saoke_ipcas_rules_v3');
+      if (prevRules) {
+        localStorage.setItem(STORAGE_KEY_RULES, prevRules);
+      }
+    }
+    ['saoke_ipcas_rules_v1', 'saoke_ipcas_rules_v2', 'saoke_ipcas_rules_v3'].forEach((k) =>
+      localStorage.removeItem(k)
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function formatVND(amount: number): string {
   return new Intl.NumberFormat('vi-VN').format(Math.round(amount || 0)) + ' ₫';
@@ -116,11 +144,7 @@ export default function App() {
     } catch {
       // ignore
     }
-    return {
-      currency: 'VND',
-      statementPeriod: 'Chưa có dữ liệu sao kê. Vui lòng bấm "Load file" để nạp file Excel.',
-      lastUpdated: new Date().toLocaleDateString('vi-VN')
-    };
+    return DEFAULT_STATEMENT_METADATA;
   });
 
   const [hasCustomImport, setHasCustomImport] = useState<boolean>(() => {
@@ -132,12 +156,13 @@ export default function App() {
   });
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [isCloudSyncing, setIsCloudSyncing] = useState<boolean>(false);
-  const [syncMenuOpen, setSyncMenuOpen] = useState<boolean>(false);
 
   const [sheetSummaries, setSheetSummaries] = useState<SheetImportSummary[]>([]);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [editingRuleNameInput, setEditingRuleNameInput] = useState<string>('');
   const [hiddenCategories, setHiddenCategories] = useState<string[]>([]);
+  const [draggedTagIndex, setDraggedTagIndex] = useState<number | null>(null);
+  const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
 
   // Navigation & Filters
   const [activeSection, setActiveSection] = useState<
@@ -155,10 +180,11 @@ export default function App() {
   const [isParsingExcel, setIsParsingExcel] = useState<boolean>(false);
   const [appendMode, setAppendMode] = useState<boolean>(false);
   const [loadMenuOpen, setLoadMenuOpen] = useState<boolean>(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const loadMenuRef = useRef<HTMLDivElement | null>(null);
-  const syncMenuRef = useRef<HTMLDivElement | null>(null);
+  const mobileNavRef = useRef<HTMLDivElement | null>(null);
 
   const latestDataRef = useRef({
     transactions,
@@ -175,19 +201,19 @@ export default function App() {
   const initialCloudHandledRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!loadMenuOpen && !syncMenuOpen) return;
+    if (!loadMenuOpen && !mobileNavOpen) return;
     const handleOutsideClick = (event: MouseEvent) => {
       if (loadMenuRef.current && !loadMenuRef.current.contains(event.target as Node)) {
         setLoadMenuOpen(false);
       }
-      if (syncMenuRef.current && !syncMenuRef.current.contains(event.target as Node)) {
-        setSyncMenuOpen(false);
+      if (mobileNavRef.current && !mobileNavRef.current.contains(event.target as Node)) {
+        setMobileNavOpen(false);
       }
     };
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setLoadMenuOpen(false);
-        setSyncMenuOpen(false);
+        setMobileNavOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
@@ -196,7 +222,7 @@ export default function App() {
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [loadMenuOpen, syncMenuOpen]);
+  }, [loadMenuOpen, mobileNavOpen]);
 
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (user) => {
@@ -210,137 +236,140 @@ export default function App() {
 
   useEffect(() => {
     if (!cloudUser) return;
-    const unsubscribe = subscribeCloudLedger(cloudUser, (snapshot) => {
-      const isFirstSyncForUid = initialCloudHandledRef.current !== cloudUser.uid;
-      const localState = latestDataRef.current;
+    let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
 
-      if (isFirstSyncForUid) {
-        initialCloudHandledRef.current = cloudUser.uid;
-        if (
-          snapshot.metaExists &&
-          snapshot.transactions.length > 0 &&
-          (snapshot.hasCustomImport || !localState.hasCustomImport)
-        ) {
-          setRules(snapshot.rules);
-          setTransactions(snapshot.transactions);
-          if (snapshot.metadata) setMetadata(snapshot.metadata);
-          setHasCustomImport(snapshot.hasCustomImport);
+    const initCloudSync = async () => {
+      let didPurgeLegacy = false;
+      try {
+        setIsCloudSyncing(true);
+        didPurgeLegacy = await ensureLegacyCloudDataPurged(cloudUser);
+        if (cancelled) return;
+        if (didPurgeLegacy) {
+          setTransactions([]);
+          setSheetSummaries([]);
+          setMetadata(DEFAULT_STATEMENT_METADATA);
+          setHasCustomImport(false);
+          latestDataRef.current = {
+            ...latestDataRef.current,
+            transactions: [],
+            metadata: DEFAULT_STATEMENT_METADATA,
+            hasCustomImport: false
+          };
           try {
-            localStorage.setItem(STORAGE_KEY_HAS_IMPORT, String(snapshot.hasCustomImport));
+            localStorage.removeItem(STORAGE_KEY_TX);
+            localStorage.setItem(STORAGE_KEY_HAS_IMPORT, 'false');
           } catch {
             // ignore
           }
-          return;
+        }
+      } catch (err) {
+        console.error('Legacy cloud purge check error:', err);
+      } finally {
+        if (!cancelled) setIsCloudSyncing(false);
+      }
+
+      if (cancelled) return;
+
+      unsubscribe = subscribeCloudLedger(cloudUser, (snapshot) => {
+        const isFirstSyncForUid = initialCloudHandledRef.current !== cloudUser.uid;
+        const localState = latestDataRef.current;
+
+        if (isFirstSyncForUid) {
+          initialCloudHandledRef.current = cloudUser.uid;
+          if (snapshot.metaExists) {
+            if (snapshot.rules.length > 0 || localState.rules.length === 0) {
+              setRules(snapshot.rules);
+            }
+            if (snapshot.transactions.length > 0) {
+              setTransactions(snapshot.transactions);
+              if (snapshot.metadata) setMetadata(snapshot.metadata);
+              setHasCustomImport(snapshot.hasCustomImport);
+              try {
+                localStorage.setItem(STORAGE_KEY_HAS_IMPORT, String(snapshot.hasCustomImport));
+              } catch {
+                // ignore
+              }
+              return;
+            }
+            if (!snapshot.hasCustomImport && localState.hasCustomImport && localState.transactions.length > 0 && !didPurgeLegacy) {
+              setIsCloudSyncing(true);
+              syncFullLedgerToCloud(
+                cloudUser,
+                localState.transactions,
+                localState.rules,
+                localState.metadata,
+                true,
+                { replaceTransactions: true }
+              )
+                .catch((err) => console.error('Upload local Excel to cloud error:', err))
+                .finally(() => setIsCloudSyncing(false));
+              return;
+            }
+            setTransactions([]);
+            if (snapshot.metadata) setMetadata(snapshot.metadata);
+            setHasCustomImport(false);
+            try {
+              localStorage.setItem(STORAGE_KEY_HAS_IMPORT, 'false');
+            } catch {
+              // ignore
+            }
+            return;
+          }
+
+          if (!snapshot.metaExists) {
+            setIsCloudSyncing(true);
+            syncFullLedgerToCloud(
+              cloudUser,
+              localState.transactions,
+              localState.rules,
+              localState.metadata,
+              localState.hasCustomImport,
+              { replaceTransactions: true }
+            )
+              .catch((err) => {
+                console.error('Initial cloud sync error:', err);
+              })
+              .finally(() => {
+                setIsCloudSyncing(false);
+              });
+            return;
+          }
         }
 
-        if (
-          !snapshot.metaExists ||
-          (!snapshot.hasCustomImport && localState.hasCustomImport)
-        ) {
-          setIsCloudSyncing(true);
-          syncFullLedgerToCloud(
-            cloudUser,
-            localState.transactions,
-            localState.rules,
-            localState.metadata,
-            localState.hasCustomImport,
-            { replaceTransactions: true }
-          )
-            .catch((err) => {
-              console.error('Initial cloud sync error:', err);
-            })
-            .finally(() => {
-              setIsCloudSyncing(false);
-            });
-          return;
+        setRules(snapshot.rules);
+        if (snapshot.transactions.length > 0 || !snapshot.hasCustomImport) {
+          setTransactions(snapshot.transactions);
         }
-      }
+        if (snapshot.metadata) {
+          setMetadata(snapshot.metadata);
+        }
+        setHasCustomImport(snapshot.hasCustomImport);
+        try {
+          localStorage.setItem(STORAGE_KEY_HAS_IMPORT, String(snapshot.hasCustomImport));
+        } catch {
+          // ignore
+        }
+      });
+    };
 
-      setRules(snapshot.rules);
-      if (snapshot.transactions.length > 0) {
-        setTransactions(snapshot.transactions);
-      }
-      if (snapshot.metadata) {
-        setMetadata(snapshot.metadata);
-      }
-      setHasCustomImport(snapshot.hasCustomImport);
-      try {
-        localStorage.setItem(STORAGE_KEY_HAS_IMPORT, String(snapshot.hasCustomImport));
-      } catch {
-        // ignore
-      }
-    });
+    initCloudSync();
 
-    return () => unsubscribe();
+    return () => {
+      cancelled = true;
+      if (unsubscribe) unsubscribe();
+    };
   }, [cloudUser]);
-
-  const handleCloudSignIn = async () => {
-    try {
-      setIsCloudSyncing(true);
-      const cred = await signInWithPopup(auth, googleProvider);
-      if (cred.user) {
-        setStatusMessage(
-          `Đã kết nối tài khoản Google (${cred.user.email || 'đồng bộ'}). Dữ liệu sao kê sẽ tự động lưu và đồng bộ giữa các thiết bị.`
-        );
-        setTimeout(() => setStatusMessage(null), 5000);
-      }
-    } catch (err) {
-      const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/popup-closed-by-user') return;
-      if (code === 'auth/unauthorized-domain') {
-        setStatusMessage(
-          `Tên miền ${window.location.hostname} chưa được thêm vào Authorized Domains trong Firebase Authentication.`
-        );
-      } else {
-        setStatusMessage(
-          `Không thể đăng nhập Google: ${err instanceof Error ? err.message : 'Vui lòng thử lại.'}`
-        );
-      }
-    } finally {
-      setIsCloudSyncing(false);
-    }
-  };
 
   const handleCloudSignOut = async () => {
     try {
       await signOut(auth);
-      setSyncMenuOpen(false);
       setStatusMessage('Đã đăng xuất đồng bộ Google trên thiết bị này.');
       setTimeout(() => setStatusMessage(null), 4000);
     } catch (err) {
       setStatusMessage(
         `Không thể đăng xuất: ${err instanceof Error ? err.message : 'Vui lòng thử lại.'}`
       );
-    }
-  };
-
-  const handlePushLocalToCloudNow = async () => {
-    if (!cloudUser) {
-      await handleCloudSignIn();
-      return;
-    }
-    setIsCloudSyncing(true);
-    try {
-      const synced = await syncFullLedgerToCloud(
-        cloudUser,
-        transactions,
-        rules,
-        metadata,
-        hasCustomImport,
-        { replaceTransactions: true }
-      );
-      setTransactions(synced);
-      setSyncMenuOpen(false);
-      setStatusMessage(
-        `Đã đồng bộ ${synced.length.toLocaleString('vi-VN')} giao dịch lên tài khoản ${cloudUser.email || 'Google'}.`
-      );
-      setTimeout(() => setStatusMessage(null), 4500);
-    } catch (err) {
-      setStatusMessage(
-        `Lỗi đồng bộ dữ liệu: ${err instanceof Error ? err.message : 'Vui lòng thử lại.'}`
-      );
-    } finally {
-      setIsCloudSyncing(false);
     }
   };
 
@@ -562,9 +591,10 @@ export default function App() {
       };
     });
     setTransactions(nextTxs);
-    if (cloudUser) {
+    const activeUser = cloudUser || auth.currentUser;
+    if (activeUser) {
       setIsCloudSyncing(true);
-      syncFullLedgerToCloud(cloudUser, nextTxs, updatedRules, metadata, hasCustomImport)
+      syncFullLedgerToCloud(activeUser, nextTxs, updatedRules, metadata, hasCustomImport)
         .catch((err) => console.error('Cloud reclassify sync failed:', err))
         .finally(() => setIsCloudSyncing(false));
     }
@@ -601,11 +631,13 @@ export default function App() {
         setSelectedMonth('ALL');
         setSelectedCategory('ALL');
 
-        if (cloudUser) {
+        const activeUser = cloudUser || auth.currentUser;
+        if (activeUser) {
+          initialCloudHandledRef.current = activeUser.uid;
           setIsCloudSyncing(true);
           try {
             const syncedTxs = await syncFullLedgerToCloud(
-              cloudUser,
+              activeUser,
               result.transactions,
               rules,
               result.metadata,
@@ -614,18 +646,18 @@ export default function App() {
             );
             setTransactions(syncedTxs);
             setStatusMessage(
-              `Đã nạp và đồng bộ đa thiết bị ${syncedTxs.length.toLocaleString('vi-VN')} giao dịch từ ${result.sheetSummaries.length} sheet (${result.metadata.statementPeriod}).`
+              `Đã phân tích và lưu trực tiếp ${syncedTxs.length.toLocaleString('vi-VN')} giao dịch (${result.sheetSummaries.length} sheet) về database saoke trên Firestore.`
             );
           } catch (syncErr) {
             setStatusMessage(
-              `Đã nạp ${result.transactions.length.toLocaleString('vi-VN')} giao dịch trên máy này, nhưng chưa đồng bộ lên mây: ${syncErr instanceof Error ? syncErr.message : ''}`
+              `Đã nạp ${result.transactions.length.toLocaleString('vi-VN')} giao dịch trên máy này, nhưng gặp lỗi khi lưu lên Firestore (saoke): ${syncErr instanceof Error ? syncErr.message : ''}`
             );
           } finally {
             setIsCloudSyncing(false);
           }
         } else {
           setStatusMessage(
-            `Đã nạp thành công ${result.transactions.length.toLocaleString('vi-VN')} giao dịch từ ${result.sheetSummaries.length} sheet. Đăng nhập Google ở thanh trên để lưu và xem trên thiết bị khác.`
+            `Đã phân tích ${result.transactions.length.toLocaleString('vi-VN')} giao dịch từ ${result.sheetSummaries.length} sheet (chưa có phiên Google để lưu lên Firestore saoke).`
           );
         }
       }
@@ -638,32 +670,40 @@ export default function App() {
     }
   };
 
-  const handleResetToAttachedFile = () => {
-    const initialData = parseAttachedIpcasDataset(rules);
-    setTransactions(initialData);
+  const handleClearAllTransactions = async () => {
+    setLoadMenuOpen(false);
+    setTransactions([]);
     setMetadata(DEFAULT_STATEMENT_METADATA);
     setSheetSummaries([]);
     setHasCustomImport(false);
-    localStorage.removeItem(STORAGE_KEY_TX);
-    localStorage.setItem(STORAGE_KEY_HAS_IMPORT, 'false');
+    try {
+      localStorage.removeItem(STORAGE_KEY_TX);
+      localStorage.setItem(STORAGE_KEY_HAS_IMPORT, 'false');
+    } catch {
+      // ignore
+    }
     setSelectedYear('ALL');
     setSelectedMonth('ALL');
     setSelectedCategory('ALL');
-    if (cloudUser) {
+    setDirectionFilter('ALL');
+    setSearchQuery('');
+    const activeUser = cloudUser || auth.currentUser;
+    if (activeUser) {
       setIsCloudSyncing(true);
-      syncFullLedgerToCloud(
-        cloudUser,
-        initialData,
-        rules,
-        DEFAULT_STATEMENT_METADATA,
-        false,
-        { replaceTransactions: true }
-      )
-        .catch((err) => console.error('Cloud reset sync failed:', err))
-        .finally(() => setIsCloudSyncing(false));
+      try {
+        await clearAllCloudTransactions(activeUser);
+        setStatusMessage('Đã xóa toàn bộ dữ liệu Excel trên thiết bị và trên Firestore (saoke).');
+      } catch (err) {
+        setStatusMessage(
+          `Đã xóa dữ liệu trên máy, nhưng gặp lỗi khi xóa trên Firestore: ${err instanceof Error ? err.message : ''}`
+        );
+      } finally {
+        setIsCloudSyncing(false);
+      }
+    } else {
+      setStatusMessage('Đã xóa toàn bộ dữ liệu Excel trên thiết bị.');
     }
-    setStatusMessage('Đã đặt lại dữ liệu từ file sao kê năm 2011 đính kèm.');
-    setTimeout(() => setStatusMessage(null), 4000);
+    setTimeout(() => setStatusMessage(null), 4500);
   };
 
   const handleManualCategoryChange = (txId: string, newCat: TransactionCategory) => {
@@ -679,11 +719,12 @@ export default function App() {
         : tx
     );
     setTransactions(nextTxs);
-    if (cloudUser && targetTx) {
-      syncSingleTransactionCategoryToCloud(cloudUser, targetTx, newCat)
+    const activeUser = cloudUser || auth.currentUser;
+    if (activeUser && targetTx) {
+      syncSingleTransactionCategoryToCloud(activeUser, targetTx, newCat)
         .then((updated) => {
           if (!updated) {
-            return syncFullLedgerToCloud(cloudUser, nextTxs, rules, metadata, hasCustomImport);
+            return syncFullLedgerToCloud(activeUser, nextTxs, rules, metadata, hasCustomImport);
           }
           return undefined;
         })
@@ -702,9 +743,6 @@ export default function App() {
     });
     setRules(updated);
     setNewKeywordByRule((prev) => ({ ...prev, [ruleId]: '' }));
-    if (cloudUser) {
-      syncRulesToCloud(cloudUser, updated).catch((err) => console.error('Rule sync error:', err));
-    }
     handleReclassifyAll(updated);
   };
 
@@ -714,21 +752,60 @@ export default function App() {
     rules.forEach((r) => {
       const cat = (r.category || '').trim();
       const norm = normalizeVietnamese(cat);
-      if (norm && !seen.has(norm)) {
-        seen.add(norm);
-        list.push(cat);
-      }
-    });
-    transactions.forEach((t) => {
-      const cat = (t.category || '').trim();
-      const norm = normalizeVietnamese(cat);
-      if (norm && !seen.has(norm)) {
+      if (norm && cat !== 'Chưa phân loại' && !seen.has(norm)) {
         seen.add(norm);
         list.push(cat);
       }
     });
     return list;
-  }, [rules, transactions]);
+  }, [rules]);
+
+  const visibleCategories = useMemo(
+    () => allCategories.filter((cat) => !hiddenCategories.includes(cat)),
+    [allCategories, hiddenCategories]
+  );
+
+  const handleCommitTagDrop = (fromIdx: number, insertIdx: number) => {
+    if (
+      Number.isNaN(fromIdx) ||
+      fromIdx < 0 ||
+      fromIdx >= visibleCategories.length ||
+      insertIdx < 0 ||
+      insertIdx > visibleCategories.length
+    ) {
+      setDraggedTagIndex(null);
+      setDropTargetIndex(null);
+      return;
+    }
+
+    const adjustedInsertIdx = insertIdx > fromIdx ? insertIdx - 1 : insertIdx;
+    if (fromIdx === adjustedInsertIdx) {
+      setDraggedTagIndex(null);
+      setDropTargetIndex(null);
+      return;
+    }
+
+    const oldRulesMap = new Map(rules.map((r) => [r.category, r]));
+    const restRules = rules.filter((r) => !visibleCategories.includes(r.category));
+    const newVisibleOrder = [...visibleCategories];
+    const [moved] = newVisibleOrder.splice(fromIdx, 1);
+    newVisibleOrder.splice(adjustedInsertIdx, 0, moved);
+
+    const reorderedRules = [
+      ...(newVisibleOrder.map((c) => oldRulesMap.get(c)).filter(Boolean) as TagRule[]),
+      ...restRules
+    ];
+    setRules(reorderedRules);
+    setDraggedTagIndex(null);
+    setDropTargetIndex(null);
+
+    const activeUser = cloudUser || auth.currentUser;
+    if (activeUser) {
+      syncRulesToCloud(activeUser, reorderedRules).catch((err) =>
+        console.error('Cloud rules reorder failed:', err)
+      );
+    }
+  };
 
   const handleOpenAddTagModal = () => {
     setNewTagName('');
@@ -798,9 +875,6 @@ export default function App() {
     if (selectedCategory === target.category) {
       setSelectedCategory('ALL');
     }
-    if (cloudUser) {
-      syncRulesToCloud(cloudUser, updated).catch((err) => console.error('Cloud rules sync failed:', err));
-    }
     handleReclassifyAll(updated);
   };
 
@@ -823,7 +897,9 @@ export default function App() {
     if (!oldRule) return;
     const oldCat = oldRule.category;
 
-    const updatedRules = rules.map((r) => (r.id === ruleId ? { ...r, category: newName } : r));
+    const updatedRules = rules.map((r) =>
+      r.id === ruleId ? { ...r, id: `rule-custom-${Date.now()}`, category: newName } : r
+    );
     setRules(updatedRules);
 
     // Also update transactions that had the old category (if manual override or matching category)
@@ -839,9 +915,9 @@ export default function App() {
       setSelectedCategory(newName);
     }
 
-    if (cloudUser) {
-      syncRulesToCloud(cloudUser, updatedRules).catch((err) => console.error('Cloud rules sync failed:', err));
-      syncFullLedgerToCloud(cloudUser, nextTxs, updatedRules, metadata, hasCustomImport)
+    const activeUser = cloudUser || auth.currentUser;
+    if (activeUser) {
+      syncFullLedgerToCloud(activeUser, nextTxs, updatedRules, metadata, hasCustomImport)
         .catch((err) => console.error('Cloud ledger sync failed:', err));
     }
 
@@ -1138,16 +1214,71 @@ export default function App() {
       {/* TOP BAR CONTRACT: Strictly 3 zones separated by gap-4 sm:gap-8 */}
       <header className="sticky top-0 z-30 flex items-center justify-between gap-4 sm:gap-8 px-4 sm:px-8 py-3 bg-[#9B1B30] text-white border-b-2 border-[#C5A059] shadow-sm">
         {/* Zone 1: Single text element wordmark */}
-        <a
-          href="#overview"
-          onClick={(e) => {
-            e.preventDefault();
-            setActiveSection('overview');
-          }}
-          className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
-        >
-          SAO KÊ
-        </a>
+        {/* Zone 1: Wordmark + Mobile 3-line Menu */}
+        <div className="flex items-center gap-2 shrink-0">
+          <a
+            href="#overview"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveSection('overview');
+              setMobileNavOpen(false);
+            }}
+            className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
+          >
+            SAO KÊ
+          </a>
+
+          <div ref={mobileNavRef} className="relative md:hidden">
+            <button
+              type="button"
+              onClick={() => {
+                setLoadMenuOpen(false);
+                setMobileNavOpen((prev) => !prev);
+              }}
+              aria-expanded={mobileNavOpen}
+              aria-haspopup="menu"
+              aria-label="Mở menu điều hướng"
+              title="Menu"
+              className="p-2 text-white/90 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl transition-colors min-h-[38px] min-w-[38px] flex items-center justify-center cursor-pointer"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            {mobileNavOpen && (
+              <div
+                role="menu"
+                className="absolute left-0 mt-2 w-48 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 z-50 text-slate-800 dark:text-slate-100"
+              >
+                {[
+                  { id: 'overview' as const, label: 'Tổng quan' },
+                  { id: 'ledger' as const, label: 'Chi tiết' },
+                  { id: 'rules' as const, label: '#Tag' }
+                ].map((item) => {
+                  const isActive = activeSection === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setActiveSection(item.id);
+                        setMobileNavOpen(false);
+                      }}
+                      className={`w-full px-4 py-2.5 text-left text-sm flex items-center justify-between transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-[#9B1B30]/10 text-[#9B1B30] dark:text-[#f0657b] font-semibold'
+                          : 'hover:bg-slate-100 dark:hover:bg-slate-800 font-medium'
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      {isActive && <Check className="w-4 h-4 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
 
         {/* Zone 2: 3 concise single-line text navigation links */}
         <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-white/90">
@@ -1200,16 +1331,27 @@ export default function App() {
           <div ref={loadMenuRef} className="relative">
             <button
               type="button"
-              onClick={() => setLoadMenuOpen((prev) => !prev)}
-              disabled={isParsingExcel}
+              onClick={() => {
+                setMobileNavOpen(false);
+                setLoadMenuOpen((prev) => !prev);
+              }}
+              disabled={isParsingExcel || isCloudSyncing}
               aria-expanded={loadMenuOpen}
               aria-haspopup="menu"
-              className="px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-900 bg-[#E5C158] hover:bg-[#D8B243] rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[38px] cursor-pointer shadow-xs"
+              aria-label="Load file"
+              title="Load file"
+              className="px-2.5 md:px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-900 bg-[#E5C158] hover:bg-[#D8B243] rounded-xl transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 min-h-[38px] min-w-[38px] cursor-pointer shadow-xs"
             >
-              <Upload className="w-4 h-4 shrink-0" />
-              <span>{isParsingExcel ? 'Đang đọc file...' : 'Load file'}</span>
+              {isParsingExcel || isCloudSyncing ? (
+                <RefreshCw className="w-4 h-4 shrink-0 animate-spin" />
+              ) : (
+                <Upload className="w-4 h-4 shrink-0" />
+              )}
+              <span className="hidden md:inline">
+                {isParsingExcel ? 'Đang đọc file...' : isCloudSyncing ? 'Đang lưu...' : 'Load file'}
+              </span>
               <ChevronDown
-                className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                className={`hidden md:inline-block w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
                   loadMenuOpen ? 'rotate-180' : ''
                 }`}
               />
@@ -1259,6 +1401,25 @@ export default function App() {
                     </div>
                   </div>
                 </button>
+
+                <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleClearAllTransactions}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-start gap-2.5 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4 mt-0.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                  <div>
+                    <div className="text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400">
+                      Xóa toàn bộ dữ liệu Excel
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Xóa sạch giao dịch trên máy &amp; Firestore
+                    </div>
+                  </div>
+                </button>
               </div>
             )}
           </div>
@@ -1279,11 +1440,12 @@ export default function App() {
               await handleCloudSignOut();
               setIsLocked(true);
             }}
+            aria-label="Thoát và khóa chương trình"
             title="Thoát và khóa chương trình"
-            className="px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-white/15 hover:bg-white/25 rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[38px] cursor-pointer"
+            className="px-2.5 md:px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-white/15 hover:bg-white/25 rounded-xl transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 min-h-[38px] min-w-[38px] cursor-pointer"
           >
             <LogOut className="w-4 h-4 shrink-0" />
-            <span>Thoát</span>
+            <span className="hidden md:inline">Thoát</span>
           </button>
         </div>
       </header>
@@ -1677,7 +1839,27 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <div
+              className="flex flex-wrap items-center gap-1.5 pt-1"
+              onDragOver={(e) => {
+                if (draggedTagIndex !== null) {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                }
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                  setDropTargetIndex(null);
+                }
+              }}
+              onDrop={(e) => {
+                if (draggedTagIndex === null) return;
+                e.preventDefault();
+                const targetSlot =
+                  dropTargetIndex !== null ? dropTargetIndex : visibleCategories.length;
+                handleCommitTagDrop(draggedTagIndex, targetSlot);
+              }}
+            >
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 mr-1">
                 #Tag:
               </span>
@@ -1692,49 +1874,71 @@ export default function App() {
                 Tất cả ({filteredTransactions.length})
               </button>
 
-              {allCategories
-                .filter((cat) => !hiddenCategories.includes(cat))
-                .map((cat, index) => (
+              {visibleCategories.map((cat, index) => {
+                const isDraggingThis = draggedTagIndex === index;
+                const isEffectiveGap =
+                  draggedTagIndex !== null &&
+                  dropTargetIndex !== null &&
+                  dropTargetIndex !== draggedTagIndex &&
+                  dropTargetIndex !== draggedTagIndex + 1;
+                const pushLeft = isEffectiveGap && index === dropTargetIndex - 1;
+                const pushRight = isEffectiveGap && index === dropTargetIndex;
+
+                return (
                   <div
                     key={cat}
                     draggable
                     onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = 'move';
                       e.dataTransfer.setData('text/plain', String(index));
+                      setDraggedTagIndex(index);
+                      setDropTargetIndex(index);
                     }}
                     onDragOver={(e) => {
                       e.preventDefault();
+                      e.stopPropagation();
+                      e.dataTransfer.dropEffect = 'move';
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const isAfterMidpoint = e.clientX > rect.left + rect.width / 2;
+                      const nextSlot = isAfterMidpoint ? index + 1 : index;
+                      if (dropTargetIndex !== nextSlot) {
+                        setDropTargetIndex(nextSlot);
+                      }
                     }}
                     onDrop={(e) => {
                       e.preventDefault();
-                      const fromIdx = Number(e.dataTransfer.getData('text/plain'));
-                      const visibleList = allCategories.filter((c) => !hiddenCategories.includes(c));
-                      const toCat = visibleList[index];
-                      if (Number.isNaN(fromIdx) || !toCat) return;
-                      const fromCat = visibleList[fromIdx];
-                      if (fromCat === toCat) return;
-
-                      // Reorder rules array based on new category positions
-                      const oldRulesMap = new Map(rules.map((r) => [r.category, r]));
-                      const restRules = rules.filter((r) => !visibleList.includes(r.category));
-                      const newVisibleOrder = [...visibleList];
-                      const moved = newVisibleOrder.splice(fromIdx, 1)[0];
-                      const targetIdx = newVisibleOrder.indexOf(toCat);
-                      newVisibleOrder.splice(targetIdx, 0, moved);
-
-                      const reorderedRules = [
-                        ...newVisibleOrder.map((c) => oldRulesMap.get(c)).filter(Boolean) as TagRule[],
-                        ...restRules
-                      ];
-                      setRules(reorderedRules);
-                      if (cloudUser) {
-                        syncRulesToCloud(cloudUser, reorderedRules).catch((err) =>
-                          console.error('Cloud rules reorder failed:', err)
-                        );
-                      }
+                      e.stopPropagation();
+                      const fromIdx =
+                        draggedTagIndex !== null
+                          ? draggedTagIndex
+                          : Number(e.dataTransfer.getData('text/plain'));
+                      const targetSlot = dropTargetIndex !== null ? dropTargetIndex : index;
+                      handleCommitTagDrop(fromIdx, targetSlot);
                     }}
-                    className="relative group inline-flex items-center"
+                    onDragEnd={() => {
+                      setDraggedTagIndex(null);
+                      setDropTargetIndex(null);
+                    }}
+                    className={`relative group inline-flex items-center transition-all duration-200 ease-out ${
+                      isDraggingThis ? 'opacity-35 scale-90' : ''
+                    } ${pushLeft ? '-translate-x-1.5 mr-5 sm:mr-6' : ''} ${
+                      pushRight ? 'translate-x-1.5 ml-5 sm:ml-6' : ''
+                    }`}
                     title="Kéo thả để đổi vị trí tag"
                   >
+                    {pushRight && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -left-3.5 sm:-left-4 top-1/2 -translate-y-1/2 w-1 h-6 rounded-full bg-[#9B1B30] dark:bg-[#E5C158] shadow-xs"
+                      />
+                    )}
+                    {pushLeft && dropTargetIndex === visibleCategories.length && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -right-3.5 sm:-right-4 top-1/2 -translate-y-1/2 w-1 h-6 rounded-full bg-[#9B1B30] dark:bg-[#E5C158] shadow-xs"
+                      />
+                    )}
+
                     <button
                       type="button"
                       onClick={() => setSelectedCategory(cat)}
@@ -1754,12 +1958,17 @@ export default function App() {
                         if (selectedCategory === cat) setSelectedCategory('ALL');
                       }}
                       title="Ẩn tag này trên thanh lọc"
-                      className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-slate-800 text-white rounded-full text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-150 transition-opacity shadow-xs cursor-pointer"
+                      className={`absolute -top-1.5 -right-1.5 w-4 h-4 bg-slate-800 text-white rounded-full text-[10px] flex items-center justify-center opacity-0 transition-opacity shadow-xs cursor-pointer ${
+                        draggedTagIndex === null
+                          ? 'group-hover:opacity-100'
+                          : 'pointer-events-none'
+                      }`}
                     >
                       ×
                     </button>
                   </div>
-                ))}
+                );
+              })}
             </div>
           </div>
         </section>
@@ -1769,7 +1978,36 @@ export default function App() {
         {/* SECTION 1: OVERVIEW (Tổng quan) */}
         {activeSection === 'overview' && (
           <div className="space-y-6">
-
+            {transactions.length === 0 ? (
+              <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 sm:p-10 text-center space-y-4">
+                <div className="w-12 h-12 rounded-2xl bg-[#9B1B30]/10 text-[#9B1B30] dark:text-[#f0657b] flex items-center justify-center mx-auto">
+                  <Upload className="w-6 h-6" />
+                </div>
+                <div className="space-y-1.5 max-w-lg mx-auto">
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                    Chưa có dữ liệu sao kê Excel
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                    Toàn bộ dữ liệu mẫu cũ đã được xóa. Bấm <strong>Load file</strong> để nạp file Excel sao kê — toàn bộ giao dịch sẽ được phân tích và lưu trực tiếp về database <strong>saoke</strong> trên Firestore.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppendMode(false);
+                      fileInputRef.current?.click();
+                    }}
+                    disabled={isParsingExcel || isCloudSyncing}
+                    className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-[#E5C158] hover:bg-[#D8B243] text-slate-900 rounded-xl transition-colors inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>Load file Excel</span>
+                  </button>
+                </div>
+              </section>
+            ) : (
+              <>
             {/* Period Financial Matrix with Opening Balance, Total Income, Total Spending, Closing Balance */}
             <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
               <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -1996,6 +2234,8 @@ export default function App() {
                 </div>
               </div>
             </div>
+              </>
+            )}
           </div>
         )}
 
@@ -2049,20 +2289,39 @@ export default function App() {
             {filteredTransactions.length === 0 ? (
               <div className="p-12 text-center space-y-3">
                 <p className="text-sm text-slate-500 dark:text-slate-400">
-                  Không tìm thấy giao dịch nào khớp với điều kiện lọc hiện tại.
+                  {transactions.length === 0
+                    ? 'Chưa có dữ liệu Excel nào trong hệ thống. Chọn "Load file" để nạp sao kê và lưu về database saoke trên Firestore.'
+                    : 'Không tìm thấy giao dịch nào khớp với điều kiện lọc hiện tại.'}
                 </p>
-                <button
-                  onClick={() => {
-                    setSelectedYear('ALL');
-                    setSelectedMonth('ALL');
-                    setSelectedCategory('ALL');
-                    setDirectionFilter('ALL');
-                    setSearchQuery('');
-                  }}
-                  className="px-4 py-2 text-xs font-semibold bg-[#9B1B30] text-white rounded-lg cursor-pointer"
-                >
-                  Xóa toàn bộ bộ lọc
-                </button>
+                {transactions.length === 0 ? (
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppendMode(false);
+                        fileInputRef.current?.click();
+                      }}
+                      disabled={isParsingExcel || isCloudSyncing}
+                      className="px-4 py-2 text-xs font-semibold bg-[#9B1B30] text-white rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Load file Excel</span>
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => {
+                      setSelectedYear('ALL');
+                      setSelectedMonth('ALL');
+                      setSelectedCategory('ALL');
+                      setDirectionFilter('ALL');
+                      setSearchQuery('');
+                    }}
+                    className="px-4 py-2 text-xs font-semibold bg-[#9B1B30] text-white rounded-lg cursor-pointer"
+                  >
+                    Xóa toàn bộ bộ lọc
+                  </button>
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -2116,6 +2375,7 @@ export default function App() {
                               aria-label="Đổi phân loại #Tag"
                               className="text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#9B1B30] cursor-pointer"
                             >
+                              <option value="Chưa phân loại">Chưa phân loại</option>
                               {allCategories.map((cat) => (
                                 <option key={cat} value={cat}>
                                   {cat}

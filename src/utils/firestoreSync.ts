@@ -74,7 +74,7 @@ function buildTransactionPayload(
 ) {
   const safeYear = Number.isFinite(tx.year)
     ? Math.max(1990, Math.min(2100, Math.trunc(tx.year)))
-    : 2011;
+    : new Date().getFullYear();
   const safeMonth = Number.isFinite(tx.month)
     ? Math.max(1, Math.min(12, Math.trunc(tx.month)))
     : 1;
@@ -96,7 +96,7 @@ function buildTransactionPayload(
     balance: Number.isFinite(tx.balance) ? Number(tx.balance) : 0,
     beforeBalance: Number.isFinite(tx.beforeBalance) ? Number(tx.beforeBalance) : 0,
     ...(tx.trTime ? { trTime: String(tx.trTime).slice(0, 32) } : {}),
-    category: String(tx.category || 'Khác').slice(0, 128) || 'Khác',
+    category: String(tx.category || 'Chưa phân loại').slice(0, 128) || 'Chưa phân loại',
     isUnclear: Boolean(tx.isUnclear),
     manualOverride: Boolean(tx.manualOverride),
     sortIndex: Math.max(0, Math.trunc(sortIndex))
@@ -118,7 +118,7 @@ function buildRulePayload(userId: string, rule: TagRule, safeId: string) {
   return {
     ownerId: userId,
     id: safeId,
-    category: String(rule.category || 'Khác').slice(0, 128) || 'Khác',
+    category: String(rule.category || 'Chưa phân loại').slice(0, 128) || 'Chưa phân loại',
     keywords: safeKeywords,
     direction: safeDirection,
     priority: Math.max(0, Math.min(1000, Math.trunc(Number(rule.priority) || 50))),
@@ -261,7 +261,7 @@ export async function syncFullLedgerToCloud(
     const metaSnap = await getDoc(metaRef);
     const metaFields = {
       currency: String(metadata.currency || 'VND').slice(0, 16),
-      statementPeriod: String(metadata.statementPeriod || 'Năm 2011').slice(0, 160),
+      statementPeriod: String(metadata.statementPeriod || 'Chưa có dữ liệu sao kê').slice(0, 160),
       lastUpdated: String(metadata.lastUpdated || new Date().toLocaleDateString('vi-VN')).slice(0, 64),
       hasCustomImport: Boolean(hasCustomImport),
       updatedAt: serverTimestamp()
@@ -299,7 +299,7 @@ export async function syncSingleTransactionCategoryToCloud(
       return false;
     }
     await updateDoc(txRef, {
-      category: String(newCategory || 'Khác').slice(0, 128) || 'Khác',
+      category: String(newCategory || 'Chưa phân loại').slice(0, 128) || 'Chưa phân loại',
       isUnclear: false,
       manualOverride: true,
       updatedAt: serverTimestamp()
@@ -308,6 +308,95 @@ export async function syncSingleTransactionCategoryToCloud(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, txPath);
   }
+}
+
+export async function clearAllCloudTransactions(user: User): Promise<void> {
+  await ensureUserProfile(user);
+  const uid = user.uid;
+  const txCollectionPath = `users/${uid}/transactions`;
+  const metaDocPath = `users/${uid}/ledger/state`;
+
+  let existingTxIds: string[] = [];
+  try {
+    const txSnap = await getDocs(
+      query(collection(db, 'users', uid, 'transactions'), where('ownerId', '==', uid))
+    );
+    existingTxIds = txSnap.docs.map((d) => d.id);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, txCollectionPath);
+  }
+
+  for (let i = 0; i < existingTxIds.length; i += 400) {
+    const chunk = existingTxIds.slice(i, i + 400);
+    const batch = writeBatch(db);
+    chunk.forEach((txId) => {
+      batch.delete(doc(db, 'users', uid, 'transactions', txId));
+    });
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, txCollectionPath);
+    }
+  }
+
+  const metaRef = doc(db, 'users', uid, 'ledger', 'state');
+  try {
+    const metaSnap = await getDoc(metaRef);
+    const emptyMetaFields = {
+      currency: 'VND',
+      statementPeriod: 'Chưa có dữ liệu sao kê. Vui lòng bấm "Load file" để nạp file Excel.',
+      lastUpdated: new Date().toLocaleDateString('vi-VN'),
+      hasCustomImport: false,
+      updatedAt: serverTimestamp()
+    };
+    if (metaSnap.exists()) {
+      await updateDoc(metaRef, emptyMetaFields);
+    } else {
+      await setDoc(metaRef, {
+        ownerId: uid,
+        ...emptyMetaFields,
+        createdAt: serverTimestamp()
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, metaDocPath);
+  }
+}
+
+export async function ensureLegacyCloudDataPurged(user: User): Promise<boolean> {
+  const uid = user.uid;
+  const resetDocId = 'reset_20261208';
+  const resetPath = `users/${uid}/ledger/${resetDocId}`;
+  const resetRef = doc(db, 'users', uid, 'ledger', resetDocId);
+
+  let resetSnap;
+  try {
+    resetSnap = await getDoc(resetRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, resetPath);
+  }
+
+  if (resetSnap.exists()) {
+    return false;
+  }
+
+  await clearAllCloudTransactions(user);
+
+  try {
+    await setDoc(resetRef, {
+      ownerId: uid,
+      currency: 'VND',
+      statementPeriod: 'PURGE_LEGACY_20261208',
+      lastUpdated: new Date().toLocaleDateString('vi-VN'),
+      hasCustomImport: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, resetPath);
+  }
+
+  return true;
 }
 
 export async function syncRulesToCloud(user: User, rules: TagRule[]): Promise<void> {
@@ -335,7 +424,6 @@ export async function syncRulesToCloud(user: User, rules: TagRule[]): Promise<vo
     const payload = buildRulePayload(uid, rule, safeRuleId);
     if (existingRuleIds.has(safeRuleId)) {
       batch.update(ref, {
-        category: payload.category,
         keywords: payload.keywords,
         direction: payload.direction,
         priority: payload.priority,
@@ -440,7 +528,7 @@ export function subscribeCloudLedger(
             id: String(data.id || d.id),
             date: String(data.date || ''),
             displayDate: String(data.displayDate || ''),
-            year: Number(data.year || 2011),
+            year: Number(data.year || new Date().getFullYear()),
             month: Number(data.month || 1),
             sheetName: String(data.sheetName || ''),
             trcd: String(data.trcd || ''),
@@ -452,7 +540,7 @@ export function subscribeCloudLedger(
             balance: Number(data.balance || 0),
             beforeBalance: Number(data.beforeBalance || 0),
             trTime: data.trTime ? String(data.trTime) : undefined,
-            category: String(data.category || 'Khác'),
+            category: String(data.category || 'Chưa phân loại'),
             isUnclear: Boolean(data.isUnclear),
             manualOverride: Boolean(data.manualOverride)
           } as TransactionRecord
@@ -479,7 +567,7 @@ export function subscribeCloudLedger(
         const data = d.data();
         return {
           id: String(data.id || d.id),
-          category: String(data.category || 'Khác'),
+          category: String(data.category || 'Chưa phân loại'),
           keywords: Array.isArray(data.keywords) ? data.keywords.map(String) : [],
           direction:
             data.direction === 'IN' || data.direction === 'OUT' || data.direction === 'BOTH'

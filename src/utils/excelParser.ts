@@ -214,7 +214,7 @@ export async function parseIpcasExcelFiles(
       if (!rows || rows.length < 2) return;
 
       const yearMatch = sheetName.match(/(20\d{2})/) || file.name.match(/(20\d{2})/);
-      const sheetYearHint = yearMatch ? parseInt(yearMatch[1], 10) : 2011 + sheetIdx;
+      const sheetYearHint = yearMatch ? parseInt(yearMatch[1], 10) : new Date().getFullYear();
 
       let headerRowIndex = -1;
       let dateCol = -1;
