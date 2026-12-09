@@ -2848,10 +2848,10 @@ export default function App() {
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
                 <div className="font-semibold text-slate-800 dark:text-slate-200">Ghi chú:</div>
                 <p>
-                  • <strong>Ưu tiên (Priority):</strong> Khi một giao dịch khớp với từ khóa của nhiều #Tag khác nhau, hệ thống sẽ ưu tiên áp dụng #Tag có số ưu tiên lớn hơn trước để tránh gán nhầm.
+                  • <strong>Ưu tiên:</strong> Khi một giao dịch khớp với từ khóa của nhiều #Tag khác nhau, hệ thống sẽ ưu tiên áp dụng #Tag có số ưu tiên lớn hơn trước để tránh gán nhầm.
                 </p>
                 <p>
-                  • <strong>Số kế bên (Ví dụ: Ưu tiên 100, 98, 95...):</strong> Giá trị số càng lớn thì mức độ ưu tiên càng cao (từ 0 đến 1000). Các quy tắc đặc thù (như phí dịch vụ, lãi thấu chi) thường được đặt số ưu tiên cao nhất để quét trước các giao dịch chung chung.
+                  • <strong>Số ưu tiên:</strong> Giá trị số càng lớn thì mức độ ưu tiên càng cao (từ 0 đến 1000). Các quy tắc đặc thù (như phí dịch vụ, lãi thấu chi) thường được đặt số ưu tiên cao nhất để quét trước các giao dịch chung chung.
                 </p>
               </div>
             </div>
