@@ -303,47 +303,38 @@ export function evaluateTransactionClassification(
 } {
   const combinedText = `${description} ${trcd} ${trcdnm}`;
   const norm = normalizeVietnamese(combinedText);
-  const compactNorm = norm.replace(/[\s/.-]+/g, '');
-  const sortedRules = [...rules].sort((a, b) => b.priority - a.priority);
 
-  let matchedCategory: TransactionCategory | null = null;
+  let bestMatch: {
+    category: TransactionCategory;
+    kwLength: number;
+    ruleIndex: number;
+  } | null = null;
 
-  for (const rule of sortedRules) {
+  for (let ruleIndex = 0; ruleIndex < rules.length; ruleIndex++) {
+    const rule = rules[ruleIndex];
     if (rule.direction === 'IN' && credit <= 0) continue;
     if (rule.direction === 'OUT' && debit <= 0) continue;
 
-    // First check explicit keywords defined on the rule
-    for (const kw of rule.keywords) {
+    for (const kw of rule.keywords || []) {
       const normKw = normalizeVietnamese(kw);
-      if (normKw && norm.includes(normKw)) {
-        matchedCategory = rule.category;
-        break;
-      }
-    }
-    if (matchedCategory) break;
-
-    // Also analyze remark against semantic concepts derived from the user's tag title
-    const conceptTokens = buildAiTagConceptTokens(rule.category, rule);
-    for (const token of conceptTokens) {
-      if (token.length < 2) continue;
-      if (token.length <= 3) {
-        const regex = new RegExp(`(?:^|\\s)${token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|\\s)`);
-        if (regex.test(norm)) {
-          matchedCategory = rule.category;
-          break;
+      if (!normKw) continue;
+      if (norm.includes(normKw)) {
+        if (
+          !bestMatch ||
+          normKw.length > bestMatch.kwLength ||
+          (normKw.length === bestMatch.kwLength && ruleIndex < bestMatch.ruleIndex)
+        ) {
+          bestMatch = {
+            category: rule.category,
+            kwLength: normKw.length,
+            ruleIndex
+          };
         }
-        continue;
-      }
-      const compactToken = token.replace(/[\s/.-]+/g, '');
-      if (norm.includes(token) || (compactToken.length >= 5 && compactNorm.includes(compactToken))) {
-        matchedCategory = rule.category;
-        break;
       }
     }
-    if (matchedCategory) break;
   }
 
-  if (!matchedCategory) {
+  if (!bestMatch) {
     return {
       category: 'Chưa phân loại',
       isUnclear: !rawRem || rawRem.trim() === ''
@@ -351,7 +342,7 @@ export function evaluateTransactionClassification(
   }
 
   return {
-    category: matchedCategory,
+    category: bestMatch.category,
     isUnclear: false
   };
 }

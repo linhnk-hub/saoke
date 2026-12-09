@@ -176,7 +176,6 @@ export default function App() {
   const [editingRuleNameInput, setEditingRuleNameInput] = useState<string>('');
   const [editingRuleSettingsId, setEditingRuleSettingsId] = useState<string | null>(null);
   const [editingRuleDirectionInput, setEditingRuleDirectionInput] = useState<'IN' | 'OUT' | 'BOTH'>('OUT');
-  const [editingRulePriorityInput, setEditingRulePriorityInput] = useState<string>('97');
   const [editingRuleDescriptionInput, setEditingRuleDescriptionInput] = useState<string>('');
   const [deletingRuleTarget, setDeletingRuleTarget] = useState<TagRule | null>(null);
   const [hiddenCategories, setHiddenCategories] = useState<string[]>([]);
@@ -1102,30 +1101,18 @@ export default function App() {
       return;
     }
 
-    const parsedPriority = Math.trunc(Number(editingRulePriorityInput));
-    const nextPriority = Number.isFinite(parsedPriority)
-      ? Math.max(0, Math.min(1000, parsedPriority))
-      : targetRule.priority;
     const nextDescription = editingRuleDescriptionInput.trim().slice(0, 500);
-    const needsReclassify =
-      targetRule.direction !== editingRuleDirectionInput ||
-      targetRule.priority !== nextPriority;
+    const needsReclassify = targetRule.direction !== editingRuleDirectionInput;
 
-    const updatedRules = rules
-      .map((r, idx) => ({
-        rule:
-          r.id === ruleId
-            ? {
-                ...r,
-                direction: editingRuleDirectionInput,
-                priority: nextPriority,
-                description: nextDescription
-              }
-            : r,
-        idx
-      }))
-      .sort((a, b) => b.rule.priority - a.rule.priority || a.idx - b.idx)
-      .map((item) => item.rule);
+    const updatedRules = rules.map((r) =>
+      r.id === ruleId
+        ? {
+            ...r,
+            direction: editingRuleDirectionInput,
+            description: nextDescription
+          }
+        : r
+    );
 
     setRules(updatedRules);
     setEditingRuleSettingsId(null);
@@ -1154,7 +1141,7 @@ export default function App() {
         ? 'Tiền ra (-)'
         : 'Cả 2 chiều';
     setStatusMessage(
-      `Đã cập nhật thiết lập #Tag "${targetRule.category}" (${dirLabel} · Ưu tiên ${nextPriority}).`
+      `Đã cập nhật thiết lập #Tag "${targetRule.category}" (${dirLabel}).`
     );
     setTimeout(() => setStatusMessage(null), 4000);
   };
@@ -2820,15 +2807,12 @@ export default function App() {
         {/* SECTION 4: #TAG RULE ENGINE */}
         {activeSection === 'rules' && (
           <section className="space-y-6">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                     Cấu hình từ khóa tự động gán #Tag
                   </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                    Hệ thống tự động quét cột <code>rem</code>, <code>trcd</code> và <code>trcdnm</code> để phân loại chính xác từng dòng sao kê.
-                  </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
@@ -2844,19 +2828,9 @@ export default function App() {
                     className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-[#9B1B30] text-white rounded-xl hover:bg-[#7D1526] transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
                   >
                     <RefreshCw className="w-4 h-4" />
-                    <span>Áp dụng & phân loại lại toàn bộ</span>
+                    <span>Cập nhật tag</span>
                   </button>
                 </div>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
-                <div className="font-semibold text-slate-800 dark:text-slate-200">Ghi chú:</div>
-                <p>
-                  • <strong>Ưu tiên:</strong> Khi một giao dịch khớp với từ khóa của nhiều #Tag khác nhau, hệ thống sẽ ưu tiên áp dụng #Tag có số ưu tiên lớn hơn trước để tránh gán nhầm.
-                </p>
-                <p>
-                  • <strong>Số ưu tiên:</strong> Giá trị số càng lớn thì mức độ ưu tiên càng cao (từ 0 đến 1000). Các quy tắc đặc thù (như phí dịch vụ, lãi thấu chi) thường được đặt số ưu tiên cao nhất để quét trước các giao dịch chung chung.
-                </p>
               </div>
             </div>
 
@@ -2921,8 +2895,7 @@ export default function App() {
                             ? 'Tiền vào (+)'
                             : rule.direction === 'OUT'
                             ? 'Tiền ra (-)'
-                            : 'Cả 2 chiều'}{' '}
-                          · Ưu tiên {rule.priority}
+                            : 'Cả 2 chiều'}
                         </span>
                         <button
                           type="button"
@@ -2932,11 +2905,10 @@ export default function App() {
                             } else {
                               setEditingRuleSettingsId(rule.id);
                               setEditingRuleDirectionInput(rule.direction);
-                              setEditingRulePriorityInput(String(rule.priority));
                               setEditingRuleDescriptionInput(rule.description || '');
                             }
                           }}
-                          title="Sửa ghi chú, tiền vào, tiền ra, mức độ ưu tiên"
+                          title="Sửa ghi chú, tiền vào, tiền ra"
                           className="px-2 py-1 text-[11px] font-semibold rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 inline-flex items-center gap-1 transition-colors cursor-pointer"
                         >
                           <SlidersHorizontal className="w-3 h-3" />
@@ -3015,42 +2987,21 @@ export default function App() {
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-end justify-between gap-2">
-                          <div className="space-y-1">
-                            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                              Mức độ ưu tiên (0 – 1000)
-                            </label>
-                            <input
-                              type="number"
-                              min={0}
-                              max={1000}
-                              step={1}
-                              value={editingRulePriorityInput}
-                              onChange={(e) => setEditingRulePriorityInput(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleSaveRuleSettings(rule.id);
-                                if (e.key === 'Escape') setEditingRuleSettingsId(null);
-                              }}
-                              className="w-32 px-2.5 py-1.5 text-xs font-mono-tabular rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-[#9B1B30]"
-                            />
-                          </div>
-
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setEditingRuleSettingsId(null)}
-                              className="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
-                            >
-                              Hủy
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleSaveRuleSettings(rule.id)}
-                              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#1E6B38] text-white hover:opacity-90 cursor-pointer"
-                            >
-                              Lưu thiết lập
-                            </button>
-                          </div>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingRuleSettingsId(null)}
+                            className="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSaveRuleSettings(rule.id)}
+                            className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#1E6B38] text-white hover:opacity-90 cursor-pointer"
+                          >
+                            Lưu thiết lập
+                          </button>
                         </div>
                       </div>
                     )}
