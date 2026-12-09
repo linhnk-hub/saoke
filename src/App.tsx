@@ -178,6 +178,7 @@ export default function App() {
   const [editingRuleDirectionInput, setEditingRuleDirectionInput] = useState<'IN' | 'OUT' | 'BOTH'>('OUT');
   const [editingRulePriorityInput, setEditingRulePriorityInput] = useState<string>('97');
   const [editingRuleDescriptionInput, setEditingRuleDescriptionInput] = useState<string>('');
+  const [deletingRuleTarget, setDeletingRuleTarget] = useState<TagRule | null>(null);
   const [hiddenCategories, setHiddenCategories] = useState<string[]>([]);
   const [draggedTagIndex, setDraggedTagIndex] = useState<number | null>(null);
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
@@ -1030,6 +1031,9 @@ export default function App() {
       setSelectedCategory('ALL');
     }
     handleReclassifyAll(updated);
+    setDeletingRuleTarget(null);
+    setStatusMessage(`Đã xóa #Tag "${target.category}".`);
+    setTimeout(() => setStatusMessage(null), 4000);
   };
 
   const handleRemoveKeyword = (ruleId: string, kwToRemove: string) => {
@@ -2940,7 +2944,7 @@ export default function App() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDeleteCustomTag(rule.id)}
+                          onClick={() => setDeletingRuleTarget(rule)}
                           title="Xóa tag này"
                           className="p-1 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
                         >
@@ -3369,6 +3373,64 @@ export default function App() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Xác nhận xóa #Tag */}
+      {deletingRuleTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setDeletingRuleTarget(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Trash2 className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Xác nhận xóa #Tag
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeletingRuleTarget(null)}
+                aria-label="Đóng hộp thoại xác nhận xóa tag"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                Bạn có chắc chắn muốn xóa #Tag{' '}
+                <strong className="text-slate-900 dark:text-white">
+                  &ldquo;{deletingRuleTarget.category}&rdquo;
+                </strong>{' '}
+                không? Các giao dịch đang gắn nhãn này (trừ các dòng đã chỉnh tay) sẽ được phân loại lại tự động.
+              </p>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDeletingRuleTarget(null)}
+                  className="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteCustomTag(deletingRuleTarget.id)}
+                  className="px-4 py-2 text-xs font-semibold rounded-xl bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Xóa #Tag</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
