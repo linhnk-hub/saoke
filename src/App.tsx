@@ -98,6 +98,17 @@ if (typeof window !== 'undefined') {
   }
 }
 
+const ALLOWED_AUTH_EMAIL = 'linhnk2013@gmail.com';
+
+function isAuthorizedCloudUser(user: User | null): boolean {
+  return Boolean(
+    user &&
+      user.email &&
+      user.email.toLowerCase() === ALLOWED_AUTH_EMAIL &&
+      user.emailVerified
+  );
+}
+
 function formatVND(amount: number): string {
   return new Intl.NumberFormat('vi-VN').format(Math.round(amount || 0)) + ' ₫';
 }
@@ -157,6 +168,7 @@ export default function App() {
     }
   });
   const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [isAuthReady, setIsAuthReady] = useState<boolean>(false);
   const [isCloudSyncing, setIsCloudSyncing] = useState<boolean>(false);
 
   const [sheetSummaries, setSheetSummaries] = useState<SheetImportSummary[]>([]);
@@ -204,6 +216,7 @@ export default function App() {
     hasCustomImport
   };
   const initialCloudHandledRef = useRef<string | null>(null);
+  const initialAuthResolvedRef = useRef<boolean>(false);
   const pendingRulesWriteCountRef = useRef<number>(0);
 
   useEffect(() => {
@@ -231,17 +244,46 @@ export default function App() {
   }, [loadMenuOpen, mobileNavOpen]);
 
   useEffect(() => {
-    const unsubAuth = onAuthStateChanged(auth, (user) => {
-      setCloudUser(user);
+    const unsubAuth = onAuthStateChanged(auth, async (user) => {
+      const isFirstCheck = !initialAuthResolvedRef.current;
+      initialAuthResolvedRef.current = true;
+
       if (!user) {
+        setCloudUser(null);
         initialCloudHandledRef.current = null;
+        setIsLocked(true);
+        setIsAuthReady(true);
+        return;
       }
+
+      if (!isAuthorizedCloudUser(user)) {
+        const rejectedEmail = user.email || 'không xác định';
+        setCloudUser(null);
+        initialCloudHandledRef.current = null;
+        setIsLocked(true);
+        setAuthMessage(
+          `Tài khoản "${rejectedEmail}" không được cấp quyền truy cập. Vui lòng đăng nhập bằng tài khoản ${ALLOWED_AUTH_EMAIL}.`
+        );
+        try {
+          await signOut(auth);
+        } catch {
+          // ignore signOut error
+        }
+        setIsAuthReady(true);
+        return;
+      }
+
+      setCloudUser(user);
+      if (isFirstCheck) {
+        setIsLocked(false);
+      }
+      setIsAuthReady(true);
     });
     return () => unsubAuth();
   }, []);
 
   useEffect(() => {
-    if (!cloudUser) return;
+    if (!cloudUser || !isAuthorizedCloudUser(cloudUser)) return;
     let cancelled = false;
     let unsubscribe: (() => void) | null = null;
 
@@ -386,12 +428,31 @@ export default function App() {
   const handleCloudSignOut = async () => {
     try {
       await signOut(auth);
-      setStatusMessage('Đã đăng xuất đồng bộ Google trên thiết bị này.');
-      setTimeout(() => setStatusMessage(null), 4000);
     } catch (err) {
       setStatusMessage(
         `Không thể đăng xuất: ${err instanceof Error ? err.message : 'Vui lòng thử lại.'}`
       );
+    } finally {
+      setCloudUser(null);
+      initialCloudHandledRef.current = null;
+      setTransactions([]);
+      setSheetSummaries([]);
+      setMetadata(DEFAULT_STATEMENT_METADATA);
+      setHasCustomImport(false);
+      setSelectedYear('ALL');
+      setSelectedMonth('ALL');
+      setSelectedCategory('ALL');
+      setSearchQuery('');
+      setDirectionFilter('ALL');
+      setAuthMessage(null);
+      setIsLocked(true);
+      try {
+        localStorage.removeItem(STORAGE_KEY_TX);
+        localStorage.removeItem(STORAGE_KEY_META);
+        localStorage.removeItem(STORAGE_KEY_HAS_IMPORT);
+      } catch {
+        // ignore storage errors
+      }
     }
   };
 
@@ -403,11 +464,11 @@ export default function App() {
   const [newTagKeywordsInput, setNewTagKeywordsInput] = useState<string>('');
   const [newTagDescription, setNewTagDescription] = useState<string>('');
 
-  // Authentication State (WebAuthn + fixed PBKDF2-SHA256 master password verifier)
+  // Authentication State (WebAuthn + Firebase Auth gate)
   const [securityConfig, setSecurityConfig] = useState<SecurityAuthConfig>(() =>
     loadSecurityConfig()
   );
-  const [isLocked, setIsLocked] = useState<boolean>(false);
+  const [isLocked, setIsLocked] = useState<boolean>(true);
   const [unlockPinInput, setUnlockPinInput] = useState<string>('');
   const [failedPinAttempts, setFailedPinAttempts] = useState<number>(0);
   const [pinLockoutUntil, setPinLockoutUntil] = useState<number>(0);
@@ -424,9 +485,11 @@ export default function App() {
     saveSecurityConfig(loadSecurityConfig());
   }, []);
 
-  // Automatically lock screen after 1 minute of user inactivity (mouse move, click, touch, key, scroll)
+  const isAuthenticated = isAuthorizedCloudUser(cloudUser);
+
+  // Automatically lock screen after 5 minutes of user inactivity (mouse move, click, touch, key, scroll)
   useEffect(() => {
-    if (isLocked) return;
+    if (!isAuthenticated || isLocked) return;
 
     const IDLE_LOCK_TIMEOUT_MS = 300_000;
     let timeoutId: number | null = null;
@@ -484,7 +547,7 @@ export default function App() {
       });
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [isLocked]);
+  }, [isAuthenticated, isLocked]);
 
   const updateSecurityConfig = (next: SecurityAuthConfig) => {
     setSecurityConfig(next);
@@ -520,7 +583,50 @@ export default function App() {
     }
   };
 
+  const handleGoogleSignIn = async () => {
+    setIsAuthBusy(true);
+    setAuthMessage(null);
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      if (cred.user) {
+        if (isAuthorizedCloudUser(cred.user)) {
+          setCloudUser(cred.user);
+          setIsLocked(false);
+          setStatusMessage('Đã đăng nhập và mở khóa thành công.');
+          setTimeout(() => setStatusMessage(null), 4000);
+        } else {
+          setAuthMessage(
+            `Tài khoản "${cred.user.email || 'không xác định'}" không khớp với tài khoản được cấp quyền (${ALLOWED_AUTH_EMAIL}).`
+          );
+          await signOut(auth);
+          setCloudUser(null);
+          setIsLocked(true);
+        }
+      }
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-blocked') {
+        setAuthMessage(
+          'Trình duyệt đang chặn cửa sổ đăng nhập Google. Vui lòng cho phép popup và thử lại.'
+        );
+      } else if (
+        code !== 'auth/popup-closed-by-user' &&
+        code !== 'auth/cancelled-popup-request'
+      ) {
+        setAuthMessage(
+          `Không thể đăng nhập Google: ${err instanceof Error ? err.message : 'Vui lòng thử lại.'}`
+        );
+      }
+    } finally {
+      setIsAuthBusy(false);
+    }
+  };
+
   const handleUnlockWithFaceIdOrPasskey = async () => {
+    if (!isAuthorizedCloudUser(cloudUser)) {
+      setAuthMessage('Vui lòng đăng nhập Google trước khi sử dụng Passkey.');
+      return;
+    }
     setIsAuthBusy(true);
     setAuthMessage(null);
     const res = await verifyPasskeyOrFaceId(
@@ -538,13 +644,17 @@ export default function App() {
     } else {
       setAuthMessage(
         res.error ||
-          'Không thể xác thực sinh trắc học. Vui lòng thử lại hoặc nhập mật khẩu bên dưới.'
+          'Không thể xác thực sinh trắc học. Vui lòng thử lại hoặc đăng nhập lại bằng Google.'
       );
     }
   };
 
   const handleUnlockWithPin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAuthorizedCloudUser(cloudUser)) {
+      setAuthMessage('Vui lòng đăng nhập Google trước.');
+      return;
+    }
     const now = Date.now();
     if (pinLockoutUntil > now) {
       const waitSec = Math.ceil((pinLockoutUntil - now) / 1000);
@@ -584,13 +694,14 @@ export default function App() {
   }, [rules]);
 
   useEffect(() => {
+    if (!isAuthorizedCloudUser(cloudUser)) return;
     try {
       localStorage.setItem(STORAGE_KEY_TX, JSON.stringify(transactions));
       localStorage.setItem(STORAGE_KEY_META, JSON.stringify(metadata));
     } catch {
       // ignore quota error
     }
-  }, [transactions, metadata]);
+  }, [transactions, metadata, cloudUser]);
 
   const handleReclassifyAll = (updatedRules: TagRule[] = rules) => {
     const nextTxs = transactions.map((tx) => {
@@ -1338,6 +1449,90 @@ export default function App() {
     );
   }, [filteredTransactions, allCategories, rules]);
 
+  if (!isAuthReady) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 flex items-center justify-center p-4">
+        <div className="text-center space-y-3">
+          <div className="w-12 h-12 rounded-2xl bg-[#9B1B30] text-white flex items-center justify-center mx-auto shadow-md">
+            <Lock className="w-5 h-5" />
+          </div>
+          <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+            Đang kiểm tra trạng thái đăng nhập...
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated || isLocked) {
+    return (
+      <div className="min-h-screen bg-[#090D16] flex items-center justify-center p-4">
+        <div className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-7 shadow-2xl space-y-5 text-center">
+          <div className="space-y-2">
+            <div className="w-12 h-12 rounded-2xl bg-[#9B1B30] text-white flex items-center justify-center mx-auto shadow-md border border-[#C5A059]">
+              <Lock className="w-5 h-5" />
+            </div>
+            <h1 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+              SAO KÊ
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              {isAuthenticated
+                ? 'Phiên làm việc đang tạm khóa. Vui lòng xác thực lại để tiếp tục.'
+                : 'Vui lòng đăng nhập bằng tài khoản Google được cấp quyền để truy cập dữ liệu sao kê.'}
+            </p>
+          </div>
+
+          {authMessage && (
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 text-left">
+              {authMessage}
+            </div>
+          )}
+
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              disabled={isAuthBusy}
+              className="w-full py-3 px-4 text-sm font-semibold text-white bg-[#9B1B30] hover:bg-[#7D1526] rounded-xl transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+            >
+              <Power className="w-4 h-4 shrink-0" />
+              <span>
+                {isAuthBusy
+                  ? 'Đang xác thực...'
+                  : isAuthenticated
+                  ? 'Mở khóa bằng Google'
+                  : 'Đăng nhập bằng Google'}
+              </span>
+            </button>
+
+            {isAuthenticated && securityConfig.credentialId && (
+              <button
+                type="button"
+                onClick={handleUnlockWithFaceIdOrPasskey}
+                disabled={isAuthBusy}
+                className="w-full py-2.5 px-4 text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                <Fingerprint className="w-4 h-4 shrink-0" />
+                <span>Mở khóa nhanh ({deviceAuthLabel})</span>
+              </button>
+            )}
+
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={handleCloudSignOut}
+                disabled={isAuthBusy}
+                className="w-full py-2 px-4 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
+              >
+                Đăng xuất tài khoản
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 pb-20 lg:pb-12">
       {/* Hidden Excel/CSV File Input */}
@@ -1580,10 +1775,7 @@ export default function App() {
 
           <button
             type="button"
-            onClick={async () => {
-              await handleCloudSignOut();
-              setIsLocked(true);
-            }}
+            onClick={handleCloudSignOut}
             aria-label="Thoát và khóa chương trình"
             title="Thoát và khóa chương trình"
             className="px-2.5 md:px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-white/15 hover:bg-white/25 rounded-xl transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 min-h-[38px] min-w-[38px] cursor-pointer"
@@ -1593,55 +1785,6 @@ export default function App() {
           </button>
         </div>
       </header>
-
-      {/* LOCK SCREEN OVERLAY */}
-      {isLocked && (
-        <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xl flex items-center justify-center p-4">
-          <div className="w-full max-w-[110px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-1.5 shadow-2xl space-y-1 text-center">
-            {authMessage && (
-              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 text-left">
-                {authMessage}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={async () => {
-                setIsAuthBusy(true);
-                setAuthMessage(null);
-                try {
-                  const cred = await signInWithPopup(auth, googleProvider);
-                  if (cred.user) {
-                    if (cred.user.email && cred.user.email.toLowerCase() === 'linhnk2013@gmail.com') {
-                      setIsLocked(false);
-                      setStatusMessage('Đã mở khóa chương trình thành công.');
-                      setTimeout(() => setStatusMessage(null), 4000);
-                    } else {
-                      setAuthMessage(`Tài khoản "${cred.user.email}" không khớp với tài khoản được cấp quyền (linhnk2013@gmail.com).`);
-                      await signOut(auth);
-                    }
-                  }
-                } catch (err) {
-                  const code = (err as { code?: string })?.code || '';
-                  if (code !== 'auth/popup-closed-by-user') {
-                    setAuthMessage(`Không thể đăng nhập Google: ${err instanceof Error ? err.message : 'Vui lòng thử lại.'}`);
-                  }
-                } finally {
-                  setIsAuthBusy(false);
-                }
-              }}
-              disabled={isAuthBusy}
-              className="w-full py-3 px-4 text-sm font-semibold text-white bg-[#9B1B30] hover:bg-[#7D1526] rounded-xl transition-colors shadow-md flex items-center justify-center cursor-pointer disabled:opacity-60"
-            >
-              {isAuthBusy ? (
-                <span className="text-xs">...</span>
-              ) : (
-                <Power className="w-5 h-5 mx-auto shrink-0" />
-              )}
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Main Content Container */}
       <main className="max-w-[1380px] mx-auto px-4 sm:px-8 pt-6 space-y-6">
