@@ -177,6 +177,7 @@ export default function App() {
   const [editingRuleSettingsId, setEditingRuleSettingsId] = useState<string | null>(null);
   const [editingRuleDirectionInput, setEditingRuleDirectionInput] = useState<'IN' | 'OUT' | 'BOTH'>('OUT');
   const [editingRulePriorityInput, setEditingRulePriorityInput] = useState<string>('97');
+  const [editingRuleDescriptionInput, setEditingRuleDescriptionInput] = useState<string>('');
   const [hiddenCategories, setHiddenCategories] = useState<string[]>([]);
   const [draggedTagIndex, setDraggedTagIndex] = useState<number | null>(null);
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
@@ -999,9 +1000,7 @@ export default function App() {
         keywords: finalKeywords,
         direction: newTagDirection,
         priority: 97,
-        description:
-          newTagDescription.trim() ||
-          `Nhận diện các giao dịch thuộc nhóm "${cleanedName}"`,
+        description: newTagDescription.trim().slice(0, 500),
         isCustom: true
       };
       updatedRules = [newRule, ...rules].map((rule, idx) => ({
@@ -1103,6 +1102,10 @@ export default function App() {
     const nextPriority = Number.isFinite(parsedPriority)
       ? Math.max(0, Math.min(1000, parsedPriority))
       : targetRule.priority;
+    const nextDescription = editingRuleDescriptionInput.trim().slice(0, 500);
+    const needsReclassify =
+      targetRule.direction !== editingRuleDirectionInput ||
+      targetRule.priority !== nextPriority;
 
     const updatedRules = rules
       .map((r, idx) => ({
@@ -1111,7 +1114,8 @@ export default function App() {
             ? {
                 ...r,
                 direction: editingRuleDirectionInput,
-                priority: nextPriority
+                priority: nextPriority,
+                description: nextDescription
               }
             : r,
         idx
@@ -1121,7 +1125,23 @@ export default function App() {
 
     setRules(updatedRules);
     setEditingRuleSettingsId(null);
-    handleReclassifyAll(updatedRules);
+
+    if (needsReclassify) {
+      handleReclassifyAll(updatedRules);
+    } else {
+      const activeUser = cloudUser || auth.currentUser;
+      if (activeUser) {
+        pendingRulesWriteCountRef.current += 1;
+        syncRulesToCloud(activeUser, updatedRules)
+          .catch((err) => console.error('Cloud rules note update failed:', err))
+          .finally(() => {
+            pendingRulesWriteCountRef.current = Math.max(
+              0,
+              pendingRulesWriteCountRef.current - 1
+            );
+          });
+      }
+    }
 
     const dirLabel =
       editingRuleDirectionInput === 'IN'
@@ -2909,9 +2929,10 @@ export default function App() {
                               setEditingRuleSettingsId(rule.id);
                               setEditingRuleDirectionInput(rule.direction);
                               setEditingRulePriorityInput(String(rule.priority));
+                              setEditingRuleDescriptionInput(rule.description || '');
                             }
                           }}
-                          title="Sửa thiết lập tiền vào, tiền ra, mức độ ưu tiên"
+                          title="Sửa ghi chú, tiền vào, tiền ra, mức độ ưu tiên"
                           className="px-2 py-1 text-[11px] font-semibold rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 inline-flex items-center gap-1 transition-colors cursor-pointer"
                         >
                           <SlidersHorizontal className="w-3 h-3" />
@@ -2927,12 +2948,43 @@ export default function App() {
                         </button>
                       </div>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      {rule.description}
-                    </p>
+                    {rule.description && (
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                        {rule.description}
+                      </p>
+                    )}
 
                     {editingRuleSettingsId === rule.id && (
                       <div className="mt-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-3">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                              Ghi chú (có thể để trống)
+                            </label>
+                            {editingRuleDescriptionInput && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingRuleDescriptionInput('')}
+                                className="text-[11px] font-medium text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                              >
+                                Xóa ghi chú
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            maxLength={500}
+                            value={editingRuleDescriptionInput}
+                            onChange={(e) => setEditingRuleDescriptionInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleSaveRuleSettings(rule.id);
+                              if (e.key === 'Escape') setEditingRuleSettingsId(null);
+                            }}
+                            placeholder="Nhập ghi chú cho #Tag (để trống nếu không cần)..."
+                            className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-[#9B1B30]"
+                          />
+                        </div>
+
                         <div className="space-y-1.5">
                           <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                             Chiều dòng tiền áp dụng
