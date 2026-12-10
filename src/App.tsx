@@ -1649,8 +1649,9 @@ export default function App() {
               setActiveSection('tongquan');
               setMobileNavOpen(false);
             }}
-            className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
+            className="flex items-center text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
           >
+            <img src="/logo_saoke.png" alt="Logo" className="h-7 w-auto object-contain block m-0 p-0 mr-1.5" />
             SAO KÊ
           </a>
         </div>
@@ -1784,7 +1785,7 @@ export default function App() {
                   <Trash2 className="w-4 h-4 mt-0.5 text-rose-600 dark:text-rose-400 shrink-0" />
                   <div>
                     <div className="text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400">
-                      Xóa toàn bộ dữ liệu Excel
+                      Xóa hết dữ liệu
                     </div>
                     
                   </div>
