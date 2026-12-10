@@ -1477,7 +1477,7 @@ export default function App() {
 
   if (!isAuthenticated || isLocked) {
     return (
-      <div className="min-h-screen bg-[#090D16] flex flex-col items-center justify-center p-4 gap-3">
+      <div className="min-h-screen bg-[#090D16] flex flex-col items-center justify-start pt-20 sm:pt-32 p-4 gap-3">
         <div className="w-fit bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-1 shadow-2xl text-center">
           <div className="w-fit mx-auto flex flex-col items-stretch gap-1">
             <h1 className="px-0.5 pt-0.5 text-lg font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
