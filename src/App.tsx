@@ -1593,7 +1593,7 @@ export default function App() {
             }}
             className="flex items-center text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
           >
-            <img src="/logo_saoke.png" alt="Logo" className="h-9 sm:h-10 w-auto object-contain block m-0 p-0" />
+            <img src="/logo_saoke.png" alt="Logo" className="h-7 sm:h-8 w-auto object-contain block m-0 p-0" />
           </a>
         </div>
 
