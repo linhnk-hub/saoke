@@ -186,8 +186,8 @@ export default function App() {
 
   // Navigation & Filters
   const [activeSection, setActiveSection] = useState<
-    'overview' | 'ledger' | 'rules' | 'security'
-  >('overview');
+    'tongquan' | 'chitiet' | 'tag' | 'security'
+  >('tongquan');
   const [selectedYear, setSelectedYear] = useState<number | 'ALL'>('ALL');
   const [selectedMonth, setSelectedMonth] = useState<number | 'ALL'>('ALL');
   const [selectedCategory, setSelectedCategory] = useState<
@@ -1613,9 +1613,9 @@ export default function App() {
                 className="absolute left-0 mt-2 w-48 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 z-50 text-slate-800 dark:text-slate-100"
               >
                 {[
-                  { id: 'overview' as const, label: 'Tổng quan' },
-                  { id: 'ledger' as const, label: 'Chi tiết' },
-                  { id: 'rules' as const, label: '#Tag' }
+                  { id: 'tongquan' as const, label: 'Tổng quan' },
+                  { id: 'chitiet' as const, label: 'Chi tiết' },
+                  { id: 'tag' as const, label: '#Tag' }
                 ].map((item) => {
                   const isActive = activeSection === item.id;
                   return (
@@ -1643,10 +1643,10 @@ export default function App() {
           </div>
 
           <a
-            href="#overview"
+            href="#tongquan"
             onClick={(e) => {
               e.preventDefault();
-              setActiveSection('overview');
+              setActiveSection('tongquan');
               setMobileNavOpen(false);
             }}
             className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
@@ -1658,13 +1658,13 @@ export default function App() {
         {/* Zone 2: 3 concise single-line text navigation links */}
         <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-white/90">
           <a
-            href="#overview"
+            href="#tongquan"
             onClick={(e) => {
               e.preventDefault();
-              setActiveSection('overview');
+              setActiveSection('tongquan');
             }}
             className={`hover:text-white transition-colors whitespace-nowrap shrink-0 py-1 ${
-              activeSection === 'overview'
+              activeSection === 'tongquan'
                 ? 'underline decoration-[#C5A059] decoration-2 underline-offset-8 text-white font-semibold'
                 : ''
             }`}
@@ -1672,13 +1672,13 @@ export default function App() {
             Tổng quan
           </a>
           <a
-            href="#ledger"
+            href="#chitiet"
             onClick={(e) => {
               e.preventDefault();
-              setActiveSection('ledger');
+              setActiveSection('chitiet');
             }}
             className={`hover:text-white transition-colors whitespace-nowrap shrink-0 py-1 ${
-              activeSection === 'ledger'
+              activeSection === 'chitiet'
                 ? 'underline decoration-[#C5A059] decoration-2 underline-offset-8 text-white font-semibold'
                 : ''
             }`}
@@ -1686,13 +1686,13 @@ export default function App() {
             Chi tiết
           </a>
           <a
-            href="#rules"
+            href="#tag"
             onClick={(e) => {
               e.preventDefault();
-              setActiveSection('rules');
+              setActiveSection('tag');
             }}
             className={`hover:text-white transition-colors whitespace-nowrap shrink-0 py-1 ${
-              activeSection === 'rules'
+              activeSection === 'tag'
                 ? 'underline decoration-[#C5A059] decoration-2 underline-offset-8 text-white font-semibold'
                 : ''
             }`}
@@ -1844,7 +1844,7 @@ export default function App() {
 
 
 
-        {activeSection !== 'rules' && (
+        {activeSection !== 'tag' && (
           <>
             {/* KPI SECTION: When filtering by #Tag, show ONLY Tổng thu or Tổng chi (no Số dư đầu / Số dư cuối) */}
             {selectedCategory !== 'ALL' ? (
@@ -1910,7 +1910,7 @@ export default function App() {
                 onClick={() => {
                   setSelectedCategory('ALL');
                   setDirectionFilter(directionFilter === 'IN' ? 'ALL' : 'IN');
-                  setActiveSection('ledger');
+                  setActiveSection('chitiet');
                 }}
                 className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-[#1E6B38] transition-colors cursor-pointer"
               >
@@ -1935,7 +1935,7 @@ export default function App() {
                 onClick={() => {
                   setSelectedCategory('ALL');
                   setDirectionFilter(directionFilter === 'OUT' ? 'ALL' : 'OUT');
-                  setActiveSection('ledger');
+                  setActiveSection('chitiet');
                 }}
                 className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-rose-500 transition-colors cursor-pointer"
               >
@@ -2016,7 +2016,7 @@ export default function App() {
                   } else {
                     setSelectedCategory('ALL');
                   }
-                  setActiveSection('ledger');
+                  setActiveSection('chitiet');
                 };
 
                 const allowanceMealOtTotal =
@@ -2394,7 +2394,7 @@ export default function App() {
         )}
 
         {/* SECTION 1: OVERVIEW (Tổng quan) */}
-        {activeSection === 'overview' && (
+        {activeSection === 'tongquan' && (
           <div className="space-y-6">
             {transactions.length === 0 ? (
               <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 sm:p-10 text-center space-y-4">
@@ -2438,7 +2438,7 @@ export default function App() {
                   </p>
                 </div>
                 <button
-                  onClick={() => setActiveSection('ledger')}
+                  onClick={() => setActiveSection('chitiet')}
                   className="text-xs font-semibold text-[#9B1B30] dark:text-[#f0657b] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Xem chi tiết ({filteredTransactions.length}) →
@@ -2470,7 +2470,7 @@ export default function App() {
                           } else {
                             setSelectedYear(selectedYear === row.year ? 'ALL' : row.year);
                           }
-                          setActiveSection('ledger');
+                          setActiveSection('chitiet');
                         }}
                         className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
                       >
@@ -2516,7 +2516,7 @@ export default function App() {
                     Thống kê theo nhóm #Tag
                   </h3>
                   <button
-                    onClick={() => setActiveSection('rules')}
+                    onClick={() => setActiveSection('tag')}
                     className="text-xs font-semibold text-[#9B1B30] dark:text-[#f0657b] hover:underline cursor-pointer"
                   >
                     Chỉnh sửa #Tag →
@@ -2535,7 +2535,7 @@ export default function App() {
                         key={item.category}
                         onClick={() => {
                           setSelectedCategory(item.category);
-                          setActiveSection('ledger');
+                          setActiveSection('chitiet');
                         }}
                         className="bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/60 rounded-xl p-4 flex flex-col justify-between gap-3 cursor-pointer transition-colors"
                       >
@@ -2586,7 +2586,7 @@ export default function App() {
         )}
 
         {/* SECTION 2: CHI TIẾT */}
-        {activeSection === 'ledger' && (
+        {activeSection === 'chitiet' && (
           <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -2925,7 +2925,7 @@ export default function App() {
 
 
         {/* SECTION 4: #TAG RULE ENGINE */}
-        {activeSection === 'rules' && (
+        {activeSection === 'tag' && (
           <section className="space-y-6">
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -3296,9 +3296,9 @@ export default function App() {
       {/* Mobile Bottom Tab Bar (3 tabs) */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-3 items-center h-16 pb-safe">
         <button
-          onClick={() => setActiveSection('overview')}
+          onClick={() => setActiveSection('tongquan')}
           className={`flex flex-col items-center justify-center min-h-[44px] text-[10px] font-medium cursor-pointer ${
-            activeSection === 'overview'
+            activeSection === 'tongquan'
               ? 'text-[#9B1B30] dark:text-[#f0657b] font-bold'
               : 'text-slate-500 dark:text-slate-400'
           }`}
@@ -3308,9 +3308,9 @@ export default function App() {
         </button>
 
         <button
-          onClick={() => setActiveSection('ledger')}
+          onClick={() => setActiveSection('chitiet')}
           className={`flex flex-col items-center justify-center min-h-[44px] text-[10px] font-medium cursor-pointer ${
-            activeSection === 'ledger'
+            activeSection === 'chitiet'
               ? 'text-[#9B1B30] dark:text-[#f0657b] font-bold'
               : 'text-slate-500 dark:text-slate-400'
           }`}
@@ -3320,9 +3320,9 @@ export default function App() {
         </button>
 
         <button
-          onClick={() => setActiveSection('rules')}
+          onClick={() => setActiveSection('tag')}
           className={`flex flex-col items-center justify-center min-h-[44px] text-[10px] font-medium cursor-pointer ${
-            activeSection === 'rules'
+            activeSection === 'tag'
               ? 'text-[#9B1B30] dark:text-[#f0657b] font-bold'
               : 'text-slate-500 dark:text-slate-400'
           }`}
