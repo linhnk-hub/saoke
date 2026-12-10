@@ -5,11 +5,7 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(({ command }) => {
-  const repoName = process.env.GITHUB_REPOSITORY?.split('/')[1];
-  const base =
-    command === 'serve'
-      ? '/'
-      : process.env.VITE_BASE_PATH || (repoName ? `/${repoName}/` : './');
+  const base = '/';
 
   return {
     base,
