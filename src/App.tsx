@@ -1750,9 +1750,7 @@ export default function App() {
                   <Upload className="w-4 h-4 mt-0.5 text-[#9B1B30] dark:text-[#f0657b] shrink-0" />
                   <div>
                     <div className="text-xs sm:text-sm font-semibold">Load file</div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Nạp mới file Excel (.xlsx) hoặc CSV
-                    </div>
+                    
                   </div>
                 </button>
 
@@ -1771,9 +1769,7 @@ export default function App() {
                   <Plus className="w-4 h-4 mt-0.5 text-[#9B1B30] dark:text-[#f0657b] shrink-0" />
                   <div>
                     <div className="text-xs sm:text-sm font-semibold">Load nối thêm năm</div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Ghép thêm file sao kê của năm khác
-                    </div>
+                    
                   </div>
                 </button>
 
@@ -1790,9 +1786,7 @@ export default function App() {
                     <div className="text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400">
                       Xóa toàn bộ dữ liệu Excel
                     </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Xóa sạch giao dịch trên máy &amp; Firestore
-                    </div>
+                    
                   </div>
                 </button>
               </div>
@@ -2212,7 +2206,7 @@ export default function App() {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm nội dung (rem), số tiền, #Tag..."
+                  placeholder="Tìm nhanh"
                   className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 focus:outline-none focus:border-[#9B1B30]"
                 />
               </div>
@@ -2431,11 +2425,9 @@ export default function App() {
               <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <div>
                   <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                    Bảng tổng hợp thu nhập, chi tiêu và số dư theo kỳ
+                    Bảng tổng hợp
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Tổng thu nhập tiền lương bao gồm Lương + Thưởng + Phụ cấp, ăn ca, ngoài giờ. Bấm vào một dòng để xem chi tiết
-                  </p>
+                  
                 </div>
                 <button
                   onClick={() => setActiveSection('chitiet')}
