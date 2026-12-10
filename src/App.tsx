@@ -2562,7 +2562,6 @@ export default function App() {
               </div>
 
               <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
-                <span>Phân tích trực tiếp từ từ khóa</span>
                 <button
                   onClick={() => handleReclassifyAll()}
                   className="font-semibold text-slate-800 dark:text-slate-200 hover:underline flex items-center gap-1 cursor-pointer"
