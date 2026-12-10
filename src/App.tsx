@@ -200,11 +200,9 @@ export default function App() {
   const [isParsingExcel, setIsParsingExcel] = useState<boolean>(false);
   const [appendMode, setAppendMode] = useState<boolean>(false);
   const [loadMenuOpen, setLoadMenuOpen] = useState<boolean>(false);
-  const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const loadMenuRef = useRef<HTMLDivElement | null>(null);
-  const mobileNavRef = useRef<HTMLDivElement | null>(null);
 
   const latestDataRef = useRef({
     transactions,
@@ -223,19 +221,15 @@ export default function App() {
   const pendingRulesWriteCountRef = useRef<number>(0);
 
   useEffect(() => {
-    if (!loadMenuOpen && !mobileNavOpen) return;
+    if (!loadMenuOpen) return;
     const handleOutsideClick = (event: MouseEvent) => {
       if (loadMenuRef.current && !loadMenuRef.current.contains(event.target as Node)) {
         setLoadMenuOpen(false);
-      }
-      if (mobileNavRef.current && !mobileNavRef.current.contains(event.target as Node)) {
-        setMobileNavOpen(false);
       }
     };
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setLoadMenuOpen(false);
-        setMobileNavOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
@@ -244,7 +238,7 @@ export default function App() {
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [loadMenuOpen, mobileNavOpen]);
+  }, [loadMenuOpen]);
 
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
@@ -1591,68 +1585,15 @@ export default function App() {
         {/* Zone 1: Single text element wordmark */}
         {/* Zone 1: Mobile 3-line Menu + Wordmark */}
         <div className="flex items-center gap-2 shrink-0">
-          <div ref={mobileNavRef} className="relative md:hidden">
-            <button
-              type="button"
-              onClick={() => {
-                setLoadMenuOpen(false);
-                setMobileNavOpen((prev) => !prev);
-              }}
-              aria-expanded={mobileNavOpen}
-              aria-haspopup="menu"
-              aria-label="Mở menu điều hướng"
-              title="Menu"
-              className="p-2 text-white/90 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl transition-colors min-h-[38px] min-w-[38px] flex items-center justify-center cursor-pointer"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-
-            {mobileNavOpen && (
-              <div
-                role="menu"
-                className="absolute left-0 mt-2 w-48 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 z-50 text-slate-800 dark:text-slate-100"
-              >
-                {[
-                  { id: 'tongquan' as const, label: 'Tổng quan' },
-                  { id: 'chitiet' as const, label: 'Chi tiết' },
-                  { id: 'tag' as const, label: '#Tag' }
-                ].map((item) => {
-                  const isActive = activeSection === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setActiveSection(item.id);
-                        setMobileNavOpen(false);
-                      }}
-                      className={`w-full px-4 py-2.5 text-left text-sm flex items-center justify-between transition-colors cursor-pointer ${
-                        isActive
-                          ? 'bg-[#9B1B30]/10 text-[#9B1B30] dark:text-[#f0657b] font-semibold'
-                          : 'hover:bg-slate-100 dark:hover:bg-slate-800 font-medium'
-                      }`}
-                    >
-                      <span>{item.label}</span>
-                      {isActive && <Check className="w-4 h-4 shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
           <a
             href="#tongquan"
             onClick={(e) => {
               e.preventDefault();
               setActiveSection('tongquan');
-              setMobileNavOpen(false);
             }}
             className="flex items-center text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
           >
-            <img src="/logo_saoke.png" alt="Logo" className="h-9 sm:h-10 w-auto object-contain block m-0 p-0 mr-1.5" />
-            SAO KÊ
+            <img src="/logo_saoke.png" alt="Logo" className="h-9 sm:h-10 w-auto object-contain block m-0 p-0" />
           </a>
         </div>
 
@@ -1708,8 +1649,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                setMobileNavOpen(false);
-                setLoadMenuOpen((prev) => !prev);
+                                setLoadMenuOpen((prev) => !prev);
               }}
               disabled={isParsingExcel || isCloudSyncing}
               aria-expanded={loadMenuOpen}
