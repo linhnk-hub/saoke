@@ -179,6 +179,8 @@ export default function App() {
   const [editingRuleDescriptionInput, setEditingRuleDescriptionInput] = useState<string>('');
   const [deletingRuleTarget, setDeletingRuleTarget] = useState<TagRule | null>(null);
   const [hiddenCategories, setHiddenCategories] = useState<string[]>([]);
+  const [selectedTxIds, setSelectedTxIds] = useState<Set<string>>(new Set());
+  const [bulkCategoryInput, setBulkCategoryInput] = useState<TransactionCategory>('Chưa phân loại');
   const [draggedTagIndex, setDraggedTagIndex] = useState<number | null>(null);
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
 
@@ -872,6 +874,37 @@ export default function App() {
         })
         .catch((err) => console.error('Cloud category update failed:', err));
     }
+  };
+
+  const handleBulkCategoryChange = (targetCategory: TransactionCategory) => {
+    if (selectedTxIds.size === 0) return;
+    const nextTxs = transactions.map((tx) => {
+      if (selectedTxIds.has(tx.id)) {
+        return {
+          ...tx,
+          category: targetCategory,
+          isUnclear: false,
+          manualOverride: true
+        };
+      }
+      return tx;
+    });
+    setTransactions(nextTxs);
+    const count = selectedTxIds.size;
+    setSelectedTxIds(new Set());
+    const activeUser = cloudUser || auth.currentUser;
+    if (activeUser) {
+      setIsCloudSyncing(true);
+      pendingRulesWriteCountRef.current += 1;
+      syncFullLedgerToCloud(activeUser, nextTxs, rules, metadata, hasCustomImport)
+        .catch((err) => console.error('Cloud bulk category update failed:', err))
+        .finally(() => {
+          pendingRulesWriteCountRef.current = Math.max(0, pendingRulesWriteCountRef.current - 1);
+          setIsCloudSyncing(false);
+        });
+    }
+    setStatusMessage(`Đã chuyển ${count} giao dịch sang #Tag "${targetCategory}".`);
+    setTimeout(() => setStatusMessage(null), 4500);
   };
 
   const handleAddKeyword = (ruleId: string) => {
@@ -2635,19 +2668,66 @@ export default function App() {
               </div>
             ) : (
               <>
+                {selectedTxIds.size > 0 && (
+                  <div className="px-6 py-3 bg-[#9B1B30]/10 dark:bg-rose-950/40 border-b border-[#C5A059]/40 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+                    <div className="font-semibold text-slate-800 dark:text-slate-200">
+                      Đã chọn <span className="font-mono-tabular font-bold text-[#9B1B30] dark:text-[#f0657b]">{selectedTxIds.size}</span> giao dịch
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={bulkCategoryInput}
+                        onChange={(e) => setBulkCategoryInput(e.target.value as TransactionCategory)}
+                        aria-label="Chọn #Tag chuyển hàng loạt"
+                        className="text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#9B1B30] cursor-pointer"
+                      >
+                        <option value="Chưa phân loại">Chưa phân loại</option>
+                        {allCategories.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => handleBulkCategoryChange(bulkCategoryInput)}
+                        className="px-3.5 py-1.5 text-xs font-semibold bg-[#9B1B30] hover:bg-[#7D1526] text-white rounded-xl shadow-xs transition-colors cursor-pointer"
+                      >
+                        Chuyển sang tag đã chọn
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTxIds(new Set())}
+                        className="px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                      >
+                        Bỏ chọn
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Mobile stacked view (< 768px) — zero horizontal overflow */}
                 <div className="md:hidden divide-y divide-slate-200 dark:divide-slate-800">
-                  <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 grid grid-cols-2 gap-2 text-xs">
-                    <div>
-                      <span className="text-slate-500 dark:text-slate-400">Tổng chi: </span>
-                      <span className="font-mono-tabular font-bold text-rose-600 dark:text-rose-400">
-                        {kpiMetrics.totalDebit > 0 ? `-${formatVND(kpiMetrics.totalDebit)}` : '0 ₫'}
-                      </span>
+                  <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={filteredTransactions.length > 0 && filteredTransactions.every((tx) => selectedTxIds.has(tx.id))}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedTxIds(new Set(filteredTransactions.map((t) => t.id)));
+                          } else {
+                            setSelectedTxIds(new Set());
+                          }
+                        }}
+                        aria-label="Chọn tất cả giao dịch"
+                        className="rounded border-slate-300 text-[#9B1B30] focus:ring-[#9B1B30] cursor-pointer"
+                      />
+                      <span className="text-slate-500 dark:text-slate-400 font-medium">Chọn tất cả</span>
                     </div>
                     <div className="text-right">
-                      <span className="text-slate-500 dark:text-slate-400">Tổng thu: </span>
-                      <span className="font-mono-tabular font-bold text-[#1E6B38] dark:text-emerald-400">
-                        {kpiMetrics.totalCredit > 0 ? `+${formatVND(kpiMetrics.totalCredit)}` : '0 ₫'}
+                      <span className="text-slate-500 dark:text-slate-400">Chi: </span>
+                      <span className="font-mono-tabular font-bold text-rose-600 dark:text-rose-400">
+                        {kpiMetrics.totalDebit > 0 ? `-${formatVND(kpiMetrics.totalDebit)}` : '0 ₫'}
                       </span>
                     </div>
                   </div>
@@ -2655,6 +2735,18 @@ export default function App() {
                     <div key={tx.id} className="p-3.5 space-y-2 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 font-mono-tabular text-slate-600 dark:text-slate-300">
+                          <input
+                            type="checkbox"
+                            checked={selectedTxIds.has(tx.id)}
+                            onChange={(e) => {
+                              const next = new Set(selectedTxIds);
+                              if (e.target.checked) next.add(tx.id);
+                              else next.delete(tx.id);
+                              setSelectedTxIds(next);
+                            }}
+                            aria-label={`Chọn giao dịch ${idx + 1}`}
+                            className="rounded border-slate-300 text-[#9B1B30] focus:ring-[#9B1B30] cursor-pointer"
+                          />
                           <span className="text-slate-400 dark:text-slate-500">#{idx + 1}</span>
                           <span className="font-semibold text-slate-800 dark:text-slate-200">
                             {tx.displayDate}
@@ -2713,6 +2805,21 @@ export default function App() {
                   <table className="w-full table-fixed text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-[11px] lg:text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        <th className="py-2.5 px-2 align-top w-[36px] lg:w-[40px]">
+                          <input
+                            type="checkbox"
+                            checked={filteredTransactions.length > 0 && filteredTransactions.every((tx) => selectedTxIds.has(tx.id))}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedTxIds(new Set(filteredTransactions.map((t) => t.id)));
+                              } else {
+                                setSelectedTxIds(new Set());
+                              }
+                            }}
+                            aria-label="Chọn tất cả giao dịch"
+                            className="rounded border-slate-300 text-[#9B1B30] focus:ring-[#9B1B30] cursor-pointer"
+                          />
+                        </th>
                         <th className="py-2.5 px-2 align-top w-[38px] lg:w-[44px]">TT</th>
                         <th className="py-2.5 px-1.5 lg:px-2 align-top w-[76px] lg:w-[86px]">Ngày</th>
                         <th className="py-2.5 px-2 align-top">Nội dung</th>
@@ -2746,6 +2853,20 @@ export default function App() {
                             key={tx.id}
                             className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                           >
+                            <td className="py-2.5 px-2 whitespace-nowrap">
+                              <input
+                                type="checkbox"
+                                checked={selectedTxIds.has(tx.id)}
+                                onChange={(e) => {
+                                  const next = new Set(selectedTxIds);
+                                  if (e.target.checked) next.add(tx.id);
+                                  else next.delete(tx.id);
+                                  setSelectedTxIds(next);
+                                }}
+                                aria-label={`Chọn giao dịch ${idx + 1}`}
+                                className="rounded border-slate-300 text-[#9B1B30] focus:ring-[#9B1B30] cursor-pointer"
+                              />
+                            </td>
                             <td className="py-2.5 px-2 font-mono-tabular text-slate-400 dark:text-slate-500 whitespace-nowrap">
                               {idx + 1}
                             </td>
