@@ -2507,22 +2507,41 @@ export default function App() {
                             {item.count} giao dịch
                           </div>
                         </div>
-                        <div className="flex items-end justify-between gap-2 pt-1 border-t border-slate-200/60 dark:border-slate-700/40">
-                          <span className="text-xs text-slate-400">Bấm để lọc</span>
-                          <div
-                            className={`text-sm font-bold font-mono-tabular ${
-                              item.count === 0
-                                ? 'text-slate-400 dark:text-slate-500'
-                                : isPositive
-                                ? 'text-[#1E6B38] dark:text-emerald-400'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}
-                          >
-                            {item.count === 0
-                              ? formatVND(0)
-                              : `${isPositive ? '+' : '-'}${formatVND(primaryValue)}`}
+                        {item.credit > 0 && item.debit > 0 ? (
+                          <div className="space-y-1.5 pt-1 border-t border-slate-200/60 dark:border-slate-700/40 text-xs font-mono-tabular">
+                            <div className="flex items-center justify-between">
+                              <span className="text-slate-500">Thu:</span>
+                              <span className="font-bold text-[#1E6B38] dark:text-emerald-400">+{formatVND(item.credit)}</span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-slate-500">Chi:</span>
+                              <span className="font-bold text-rose-600 dark:text-rose-400">-{formatVND(item.debit)}</span>
+                            </div>
+                            <div className="flex items-center justify-between pt-1 border-t border-slate-200/40 dark:border-slate-700/20">
+                              <span className="text-slate-600 dark:text-slate-300 font-semibold">Chênh lệch:</span>
+                              <span className={`font-bold ${item.credit >= item.debit ? 'text-[#1E6B38] dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                                {item.credit >= item.debit ? '+' : '-'}{formatVND(Math.abs(item.credit - item.debit))}
+                              </span>
+                            </div>
                           </div>
-                        </div>
+                        ) : (
+                          <div className="flex items-end justify-between gap-2 pt-1 border-t border-slate-200/60 dark:border-slate-700/40">
+                            <span className="text-xs text-slate-400">Chi tiết</span>
+                            <div
+                              className={`text-sm font-bold font-mono-tabular ${
+                                item.count === 0
+                                  ? 'text-slate-400 dark:text-slate-500'
+                                  : isPositive
+                                  ? 'text-[#1E6B38] dark:text-emerald-400'
+                                  : 'text-rose-600 dark:text-rose-400'
+                              }`}
+                            >
+                              {item.count === 0
+                                ? formatVND(0)
+                                : `${isPositive ? '+' : '-'}${formatVND(primaryValue)}`}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
