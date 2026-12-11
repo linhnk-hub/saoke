@@ -2396,7 +2396,8 @@ export default function App() {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-center border-collapse">\1<thead>
+                <table className="w-full text-center border-collapse">
+                  <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-xs font-semibold text-slate-500 dark:text-slate-400">
                       <th className="py-3 px-4 text-center font-semibold">Kỳ sao kê</th>
                       <th className="py-3 px-4 text-center font-semibold">Số dư đầu kỳ</th>
