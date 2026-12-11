@@ -1452,7 +1452,11 @@ export default function App() {
       map.set(key, existing);
     });
 
-    return Array.from(map.values()).sort((a, b) => a.sortOrder - b.sortOrder);
+    const list = Array.from(map.values()).sort((a, b) => a.sortOrder - b.sortOrder);
+    for (let i = 1; i < list.length; i++) {
+      list[i].openingBalance = list[i - 1].closingBalance;
+    }
+    return list;
   }, [chronologicalTransactions, availableYears, selectedYear]);
 
   const categoryBreakdown = useMemo(() => {
