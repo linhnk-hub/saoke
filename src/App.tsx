@@ -871,9 +871,10 @@ export default function App() {
   };
 
   const handleBulkCategoryChange = (targetCategory: TransactionCategory) => {
-    if (selectedTxIds.size === 0) return;
+    const selectedIdsInView = new Set(filteredTransactions.filter((t) => selectedTxIds.has(t.id)).map((t) => t.id));
+    if (selectedIdsInView.size === 0) return;
     const nextTxs = transactions.map((tx) => {
-      if (selectedTxIds.has(tx.id)) {
+      if (selectedIdsInView.has(tx.id)) {
         return {
           ...tx,
           category: targetCategory,
@@ -884,8 +885,12 @@ export default function App() {
       return tx;
     });
     setTransactions(nextTxs);
-    const count = selectedTxIds.size;
-    setSelectedTxIds(new Set());
+    const count = selectedIdsInView.size;
+    setSelectedTxIds((prev) => {
+      const next = new Set(prev);
+      for (const id of selectedIdsInView) next.delete(id);
+      return next;
+    });
     const activeUser = cloudUser || auth.currentUser;
     if (activeUser) {
       setIsCloudSyncing(true);
@@ -1239,6 +1244,10 @@ export default function App() {
     const start = (currentPage - 1) * pageSize;
     return filteredTransactions.slice(start, start + pageSize);
   }, [filteredTransactions, currentPage]);
+
+  const selectedVisibleCount = useMemo(() => {
+    return filteredTransactions.filter((t) => selectedTxIds.has(t.id)).length;
+  }, [filteredTransactions, selectedTxIds]);
 
   // Compute KPIs including: Tổng thu nhập tiền lương, Tổng thu, Tổng chi, Số dư đầu, Số dư cuối
   const kpiMetrics = useMemo(() => {
@@ -2609,10 +2618,10 @@ export default function App() {
               </div>
             ) : (
               <>
-                {selectedTxIds.size > 0 && (
+                {selectedVisibleCount > 0 && (
                   <div className="px-6 py-3 bg-[#9B1B30]/10 dark:bg-rose-950/40 border-b border-[#C5A059]/40 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
                     <div className="font-semibold text-slate-800 dark:text-slate-200">
-                      Đã chọn <span className="font-mono-tabular font-bold text-[#9B1B30] dark:text-[#f0657b]">{selectedTxIds.size}</span> giao dịch
+                      Đã chọn <span className="font-mono-tabular font-bold text-[#9B1B30] dark:text-[#f0657b]">{selectedVisibleCount}</span> giao dịch
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <select
