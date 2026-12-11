@@ -2780,13 +2780,13 @@ export default function App() {
                         </th>
                         <th className="py-2.5 px-1.5 lg:px-2 text-center align-top w-[96px] lg:w-[118px] xl:w-[128px]">
                           <div>Tiền ra (-)</div>
-                          <div className="mt-0.5 text-[10px] lg:text-[11px] font-mono-tabular font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap truncate">
+                          <div className="mt-0.5 text-[10px] lg:text-[11px] font-mono-tabular font-bold text-rose-600 dark:text-rose-400">
                             {kpiMetrics.totalDebit > 0 ? `-${formatVND(kpiMetrics.totalDebit)}` : '0 ₫'}
                           </div>
                         </th>
                         <th className="py-2.5 px-1.5 lg:px-2 text-center align-top w-[96px] lg:w-[118px] xl:w-[128px]">
                           <div>Tiền vào (+)</div>
-                          <div className="mt-0.5 text-[10px] lg:text-[11px] font-mono-tabular font-bold text-[#1E6B38] dark:text-emerald-400 whitespace-nowrap truncate">
+                          <div className="mt-0.5 text-[10px] lg:text-[11px] font-mono-tabular font-bold text-[#1E6B38] dark:text-emerald-400">
                             {kpiMetrics.totalCredit > 0 ? `+${formatVND(kpiMetrics.totalCredit)}` : '0 ₫'}
                           </div>
                         </th>
@@ -2806,7 +2806,7 @@ export default function App() {
                             key={tx.id}
                             className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                           >
-                            <td className="py-2.5 px-2 whitespace-nowrap">
+                            <td className="py-2.5 px-2 text-center whitespace-nowrap">
                               <input
                                 type="checkbox"
                                 checked={selectedTxIds.has(tx.id)}
@@ -2820,7 +2820,7 @@ export default function App() {
                                 className="rounded border-slate-300 text-[#9B1B30] focus:ring-[#9B1B30] cursor-pointer"
                               />
                             </td>
-                            <td className="py-2.5 px-2 font-mono-tabular text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                            <td className="py-2.5 px-2 text-center font-mono-tabular text-slate-400 dark:text-slate-500 whitespace-nowrap">
                               {realIdx}
                             </td>
                             <td className="py-2.5 px-1.5 lg:px-2 font-mono-tabular whitespace-nowrap text-slate-800 dark:text-slate-200">
