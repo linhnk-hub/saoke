@@ -1227,6 +1227,19 @@ export default function App() {
     return nonCategoryFilteredTransactions.filter((t) => t.category === selectedCategory);
   }, [nonCategoryFilteredTransactions, selectedCategory]);
 
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const pageSize = 50;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedYear, selectedMonth, selectedCategory, searchQuery, directionFilter]);
+
+  const totalPages = Math.ceil(filteredTransactions.length / pageSize) || 1;
+  const paginatedTransactions = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredTransactions.slice(start, start + pageSize);
+  }, [filteredTransactions, currentPage]);
+
   // Compute KPIs including: Tổng thu nhập tiền lương, Tổng thu, Tổng chi, Số dư đầu, Số dư cuối
   const kpiMetrics = useMemo(() => {
     // filteredTransactions is already derived from balance-chain sorted chronologicalTransactions
@@ -2667,8 +2680,10 @@ export default function App() {
                       </span>
                     </div>
                   </div>
-                  {filteredTransactions.map((tx, idx) => (
-                    <div key={tx.id} className="p-3.5 space-y-2 text-xs">
+                  {paginatedTransactions.map((tx, idx) => {
+                    const realIdx = (currentPage - 1) * pageSize + idx + 1;
+                    return (
+                      <div key={tx.id} className="p-3.5 space-y-2 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 font-mono-tabular text-slate-600 dark:text-slate-300">
                           <input
@@ -2683,7 +2698,7 @@ export default function App() {
                             aria-label={`Chọn giao dịch ${idx + 1}`}
                             className="rounded border-slate-300 text-[#9B1B30] focus:ring-[#9B1B30] cursor-pointer"
                           />
-                          <span className="text-slate-400 dark:text-slate-500">#{idx + 1}</span>
+                          <span className="text-slate-400 dark:text-slate-500">#{realIdx}</span>
                           <span className="font-semibold text-slate-800 dark:text-slate-200">
                             {tx.displayDate}
                           </span>
@@ -2733,7 +2748,8 @@ export default function App() {
                         </div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Desktop & Tablet compact fixed table (>= 768px) — zero horizontal overflow */}
@@ -2783,7 +2799,8 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
-                      {filteredTransactions.map((tx, idx) => {
+                      {paginatedTransactions.map((tx, idx) => {
+                        const realIdx = (currentPage - 1) * pageSize + idx + 1;
                         return (
                           <tr
                             key={tx.id}
@@ -2804,7 +2821,7 @@ export default function App() {
                               />
                             </td>
                             <td className="py-2.5 px-2 font-mono-tabular text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                              {idx + 1}
+                              {realIdx}
                             </td>
                             <td className="py-2.5 px-1.5 lg:px-2 font-mono-tabular whitespace-nowrap text-slate-800 dark:text-slate-200">
                               <div>{tx.displayDate}</div>
@@ -2854,6 +2871,35 @@ export default function App() {
                     </tbody>
                   </table>
                 </div>
+
+                {totalPages > 1 && (
+                  <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm">
+                    <div className="text-slate-500 dark:text-slate-400">
+                      Hiển thị dòng <span className="font-semibold text-slate-700 dark:text-slate-200">{(currentPage - 1) * pageSize + 1}</span> đến <span className="font-semibold text-slate-700 dark:text-slate-200">{Math.min(currentPage * pageSize, filteredTransactions.length)}</span> trong tổng số <span className="font-semibold text-slate-700 dark:text-slate-200">{filteredTransactions.length.toLocaleString('vi-VN')}</span> giao dịch
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        disabled={currentPage === 1}
+                        className="px-3 py-1.5 font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg disabled:opacity-40 cursor-pointer transition-colors"
+                      >
+                        ← Trước
+                      </button>
+                      <span className="px-3 py-1.5 font-mono-tabular font-semibold text-slate-700 dark:text-slate-200">
+                        Trang {currentPage} / {totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        disabled={currentPage === totalPages}
+                        className="px-3 py-1.5 font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg disabled:opacity-40 cursor-pointer transition-colors"
+                      >
+                        Sau →
+                      </button>
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </section>
