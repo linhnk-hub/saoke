@@ -784,7 +784,7 @@ export default function App() {
             );
             setTransactions(syncedTxs);
             setStatusMessage(
-              `Đã phân tích và lưu trực tiếp ${syncedTxs.length.toLocaleString('vi-VN')} giao dịch (${result.sheetSummaries.length} sheet) về database saoke trên Firestore.`
+              `Đã phân tích và lưu dữ liệu ${syncedTxs.length.toLocaleString('vi-VN')} giao dịch (${result.sheetSummaries.length} sheet)`
             );
           } catch (syncErr) {
             setStatusMessage(
@@ -1707,7 +1707,7 @@ export default function App() {
                 >
                   <Upload className="w-4 h-4 mt-0.5 text-[#9B1B30] dark:text-[#f0657b] shrink-0" />
                   <div>
-                    <div className="text-xs sm:text-sm font-semibold">Load file</div>
+                    <div className="text-xs sm:text-sm font-semibold">Load lần đầu</div>
                     
                   </div>
                 </button>
@@ -1726,7 +1726,7 @@ export default function App() {
                 >
                   <Plus className="w-4 h-4 mt-0.5 text-[#9B1B30] dark:text-[#f0657b] shrink-0" />
                   <div>
-                    <div className="text-xs sm:text-sm font-semibold">Load nối thêm năm</div>
+                    <div className="text-xs sm:text-sm font-semibold">Load bổ sung</div>
                     
                   </div>
                 </button>
