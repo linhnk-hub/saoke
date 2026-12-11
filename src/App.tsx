@@ -2396,18 +2396,17 @@ export default function App() {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
+                <table className="w-full text-center border-collapse">\1<thead>
                     <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      <th className="py-3 px-4">Kỳ sao kê</th>
-                      <th className="py-3 px-4 text-right">Số dư đầu kỳ</th>
-                      <th className="py-3 px-4 text-right">Tổng thu nhập tiền lương</th>
-                      <th className="py-3 px-4 text-right">Tổng thu</th>
-                      <th className="py-3 px-4 text-right">Lương</th>
-                      <th className="py-3 px-4 text-right">Thưởng</th>
-                      <th className="py-3 px-4 text-right">Phụ cấp, ăn ca, ngoài giờ</th>
-                      <th className="py-3 px-4 text-right">Tổng chi</th>
-                      <th className="py-3 px-4 text-right">Số dư cuối kỳ</th>
+                      <th className="py-3 px-4 text-center font-semibold">Kỳ sao kê</th>
+                      <th className="py-3 px-4 text-center font-semibold">Số dư đầu kỳ</th>
+                      <th className="py-3 px-4 text-center font-semibold">Tổng thu nhập tiền lương</th>
+                      <th className="py-3 px-4 text-center font-semibold">Tổng thu</th>
+                      <th className="py-3 px-4 text-center font-semibold">Lương</th>
+                      <th className="py-3 px-4 text-center font-semibold">Thưởng</th>
+                      <th className="py-3 px-4 text-center font-semibold">Phụ cấp, ăn ca, ngoài giờ</th>
+                      <th className="py-3 px-4 text-center font-semibold">Tổng chi</th>
+                      <th className="py-3 px-4 text-center font-semibold">Số dư cuối kỳ</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs sm:text-sm">
@@ -2757,7 +2756,7 @@ export default function App() {
                   <table className="w-full table-fixed text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-[11px] lg:text-xs font-semibold text-slate-500 dark:text-slate-400">
-                        <th className="py-2.5 px-2 align-top w-[36px] lg:w-[40px]">
+                        <th className="py-2.5 px-2 align-top w-[36px] lg:w-[40px] text-center">
                           <input
                             type="checkbox"
                             checked={filteredTransactions.length > 0 && filteredTransactions.every((tx) => selectedTxIds.has(tx.id))}
@@ -2772,28 +2771,28 @@ export default function App() {
                             className="rounded border-slate-300 text-[#9B1B30] focus:ring-[#9B1B30] cursor-pointer"
                           />
                         </th>
-                        <th className="py-2.5 px-2 align-top w-[38px] lg:w-[44px]">TT</th>
-                        <th className="py-2.5 px-1.5 lg:px-2 align-top w-[76px] lg:w-[86px]">Ngày</th>
-                        <th className="py-2.5 px-2 align-top">Nội dung</th>
-                        <th className="py-2.5 px-1.5 lg:px-2 align-top w-[104px] lg:w-[122px] xl:w-[132px]">
+                        <th className="py-2.5 px-2 align-top w-[38px] lg:w-[44px] text-center">TT</th>
+                        <th className="py-2.5 px-1.5 lg:px-2 align-top w-[76px] lg:w-[86px] text-center">Ngày</th>
+                        <th className="py-2.5 px-2 align-top text-center">Nội dung</th>
+                        <th className="py-2.5 px-1.5 lg:px-2 align-top w-[104px] lg:w-[122px] xl:w-[132px] text-center">
                           #Tag
                         </th>
-                        <th className="py-2.5 px-1.5 lg:px-2 text-right align-top w-[96px] lg:w-[118px] xl:w-[128px]">
+                        <th className="py-2.5 px-1.5 lg:px-2 text-center align-top w-[96px] lg:w-[118px] xl:w-[128px]">
                           <div>Tiền ra (-)</div>
                           <div className="mt-0.5 text-[10px] lg:text-[11px] font-mono-tabular font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap truncate">
                             {kpiMetrics.totalDebit > 0 ? `-${formatVND(kpiMetrics.totalDebit)}` : '0 ₫'}
                           </div>
                         </th>
-                        <th className="py-2.5 px-1.5 lg:px-2 text-right align-top w-[96px] lg:w-[118px] xl:w-[128px]">
+                        <th className="py-2.5 px-1.5 lg:px-2 text-center align-top w-[96px] lg:w-[118px] xl:w-[128px]">
                           <div>Tiền vào (+)</div>
                           <div className="mt-0.5 text-[10px] lg:text-[11px] font-mono-tabular font-bold text-[#1E6B38] dark:text-emerald-400 whitespace-nowrap truncate">
                             {kpiMetrics.totalCredit > 0 ? `+${formatVND(kpiMetrics.totalCredit)}` : '0 ₫'}
                           </div>
                         </th>
-                        <th className="py-2.5 px-1.5 lg:px-2 text-right align-top w-[96px] lg:w-[118px] xl:w-[128px]">
+                        <th className="py-2.5 px-1.5 lg:px-2 text-center align-top w-[96px] lg:w-[118px] xl:w-[128px]">
                           Số dư đầu
                         </th>
-                        <th className="py-2.5 px-1.5 lg:px-2 text-right align-top w-[96px] lg:w-[118px] xl:w-[128px]">
+                        <th className="py-2.5 px-1.5 lg:px-2 text-center align-top w-[96px] lg:w-[118px] xl:w-[128px]">
                           Số dư cuối
                         </th>
                       </tr>
