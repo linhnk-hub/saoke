@@ -2380,7 +2380,7 @@ export default function App() {
               <>
             {/* Period Financial Matrix with Opening Balance, Total Income, Total Spending, Closing Balance */}
             <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-              <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-row items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                     Bảng tổng hợp
@@ -2519,15 +2519,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
-                <button
-                  onClick={() => handleReclassifyAll()}
-                  className="font-semibold text-slate-800 dark:text-slate-200 hover:underline flex items-center gap-1 cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Cập nhật #Tag</span>
-                </button>
-              </div>
+
             </section>
               </>
             )}
@@ -2544,7 +2536,7 @@ export default function App() {
                 </h2>
               </div>
 
-              <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl self-start">
+              <div className="flex items-center justify-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-full sm:w-auto">
                 <button
                   onClick={() => setDirectionFilter('ALL')}
                   className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
