@@ -1809,44 +1809,45 @@ export default function App() {
           <>
             {/* KPI SECTION: When filtering by #Tag, show ONLY Tổng thu or Tổng chi (no Số dư đầu / Số dư cuối) */}
             {selectedCategory !== 'ALL' ? (
-          <section className="grid grid-cols-1 max-w-md">
-            {isSelectedTagInflow ? (
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
-                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
-                  <span className="font-semibold text-slate-700 dark:text-slate-200">
-                    Tổng thu
-                  </span>
-                  <ArrowDownRight className="w-4 h-4 text-[#1E6B38] shrink-0" />
-                </div>
-                <div className="text-xl sm:text-2xl font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400">
-                  +{formatVND(kpiMetrics.totalCredit)}
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-                  <span>#Tag: {selectedCategory}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-tabular">{kpiMetrics.creditCount} giao dịch</span>
-                </div>
-              </div>
+              <section className={`grid ${kpiMetrics.totalCredit > 0 && kpiMetrics.totalDebit > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} max-w-2xl gap-3.5`}>
+                {(kpiMetrics.totalCredit > 0 || (kpiMetrics.totalCredit === 0 && kpiMetrics.totalDebit === 0 && isSelectedTagInflow)) && (
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+                    <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        Tổng thu
+                      </span>
+                      <ArrowDownRight className="w-4 h-4 text-[#1E6B38] shrink-0" />
+                    </div>
+                    <div className="text-xl sm:text-2xl font-bold font-mono-tabular text-[#1E6B38] dark:text-emerald-400">
+                      +{formatVND(kpiMetrics.totalCredit)}
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                      <span>#Tag: {selectedCategory}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono-tabular">{kpiMetrics.creditCount} giao dịch</span>
+                    </div>
+                  </div>
+                )}
+                {(kpiMetrics.totalDebit > 0 || (kpiMetrics.totalCredit === 0 && kpiMetrics.totalDebit === 0 && !isSelectedTagInflow)) && (
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+                    <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        Tổng chi
+                      </span>
+                      <ArrowUpRight className="w-4 h-4 text-rose-600 shrink-0" />
+                    </div>
+                    <div className="text-xl sm:text-2xl font-bold font-mono-tabular text-rose-600 dark:text-rose-400">
+                      -{formatVND(kpiMetrics.totalDebit)}
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                      <span>#Tag: {selectedCategory}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono-tabular">{kpiMetrics.debitCount} giao dịch</span>
+                    </div>
+                  </div>
+                )}
+              </section>
             ) : (
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
-                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 gap-1.5">
-                  <span className="font-semibold text-slate-700 dark:text-slate-200">
-                    Tổng chi
-                  </span>
-                  <ArrowUpRight className="w-4 h-4 text-rose-600 shrink-0" />
-                </div>
-                <div className="text-xl sm:text-2xl font-bold font-mono-tabular text-rose-600 dark:text-rose-400">
-                  -{formatVND(kpiMetrics.totalDebit)}
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-                  <span>#Tag: {selectedCategory}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-tabular">{kpiMetrics.debitCount} giao dịch</span>
-                </div>
-              </div>
-            )}
-          </section>
-        ) : (
           <>
             {/* PRIMARY 5-COLUMN KPI ROW: Tổng thu nhập tiền lương, Tổng thu, Tổng chi, Số dư đầu, Số dư cuối */}
             <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
