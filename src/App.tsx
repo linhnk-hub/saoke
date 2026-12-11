@@ -2176,7 +2176,7 @@ export default function App() {
                   className="px-3.5 py-2 text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:opacity-90 transition-opacity flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   <Plus className="w-4 h-4 shrink-0" />
-                  <span>Thêm tag mới</span>
+                  <span>Thêm #Tag</span>
                 </button>
               </div>
             </div>
@@ -2463,13 +2463,13 @@ export default function App() {
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                    Thống kê theo nhóm #Tag
+                    Thống kê theo #Tag
                   </h3>
                   <button
                     onClick={() => setActiveSection('tag')}
                     className="text-xs font-semibold text-[#9B1B30] dark:text-[#f0657b] hover:underline cursor-pointer"
                   >
-                    Chỉnh sửa #Tag →
+                    Sửa #Tag →
                   </button>
                 </div>
 
@@ -2525,7 +2525,7 @@ export default function App() {
                   className="font-semibold text-slate-800 dark:text-slate-200 hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Cập nhật tag</span>
+                  <span>Cập nhật #Tag</span>
                 </button>
               </div>
             </section>
@@ -2673,11 +2673,19 @@ export default function App() {
                       />
                       <span className="text-slate-500 dark:text-slate-400 font-medium">Chọn tất cả</span>
                     </div>
-                    <div className="text-right">
-                      <span className="text-slate-500 dark:text-slate-400">Chi: </span>
-                      <span className="font-mono-tabular font-bold text-rose-600 dark:text-rose-400">
-                        {kpiMetrics.totalDebit > 0 ? `-${formatVND(kpiMetrics.totalDebit)}` : '0 ₫'}
-                      </span>
+                    <div className="text-right flex flex-col gap-0.5">
+                      <div>
+                        <span className="text-slate-500 dark:text-slate-400">Thu: </span>
+                        <span className="font-mono-tabular font-bold text-[#1E6B38] dark:text-emerald-400">
+                          {kpiMetrics.totalCredit > 0 ? `+${formatVND(kpiMetrics.totalCredit)}` : '0 ₫'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 dark:text-slate-400">Chi: </span>
+                        <span className="font-mono-tabular font-bold text-rose-600 dark:text-rose-400">
+                          {kpiMetrics.totalDebit > 0 ? `-${formatVND(kpiMetrics.totalDebit)}` : '0 ₫'}
+                        </span>
+                      </div>
                     </div>
                   </div>
                   {paginatedTransactions.map((tx, idx) => {
@@ -2923,14 +2931,14 @@ export default function App() {
                     className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:opacity-90 transition-opacity flex items-center gap-2 whitespace-nowrap cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>Thêm tag mới</span>
+                    <span>Thêm #Tag</span>
                   </button>
                   <button
                     onClick={() => handleReclassifyAll()}
                     className="px-4 py-2.5 text-xs sm:text-sm font-semibold bg-[#9B1B30] text-white rounded-xl hover:bg-[#7D1526] transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
                   >
                     <RefreshCw className="w-4 h-4" />
-                    <span>Cập nhật tag</span>
+                    <span>Cập nhật #Tag</span>
                   </button>
                 </div>
               </div>
